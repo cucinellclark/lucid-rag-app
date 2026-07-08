@@ -27,21 +27,18 @@ import csv
 import logging
 import os
 import sys
-from pathlib import Path
 from urllib.parse import quote
 
 import httpx
 import lancedb
 import pyarrow as pa
+import resolve_references as rr  # sibling script; scripts/ is on sys.path[0] when run directly
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # scripts/, for resolve_references
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for backend
-
-import resolve_references as rr  # noqa: E402
-from backend.app.config import get_settings  # noqa: E402
-from backend.app.ingest import doi_url as build_doi_url  # noqa: E402
-from backend.app.logging_config import setup_logging  # noqa: E402
+from backend.app.config import get_settings
+from backend.app.ingest import doi_url as build_doi_url
+from backend.app.logging_config import setup_logging
+from utils.doi import extract_doi
 
 csv.field_size_limit(sys.maxsize)
 logger = logging.getLogger("backend.repair_dois")
@@ -69,7 +66,7 @@ def compute_repairs(rows: list[dict]) -> dict[str, dict]:
     repairs: dict[str, dict] = {}
     for r in rows:
         cur = (r.get("doi") or "").strip()
-        clean = rr.extract_doi(cur)  # fixed regex + clean_doi
+        clean = extract_doi(cur)  # fixed regex + clean_doi
         if clean and clean != cur:
             repairs[r["hash"]] = {
                 "doi": clean,

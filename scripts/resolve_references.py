@@ -44,6 +44,8 @@ from firecrawl.v2.types import Document, SearchResultWeb
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from utils.doi import clean_doi, extract_doi
+
 # --------------------------------------------------------------------------- #
 # Config / constants
 # --------------------------------------------------------------------------- #
@@ -56,14 +58,6 @@ DEFAULT_ENV = REPO_ROOT / ".env"
 
 CROSSREF_WORK_URL = "https://api.crossref.org/works/{doi}"
 CROSSREF_QUERY_URL = "https://api.crossref.org/works"
-
-# DOI syntax per Crossref recommendation; trailing junk is trimmed afterwards.
-# Square brackets are excluded so a DOI written as a markdown link — [10.x/y](https://
-# doi.org/10.x/y) — stops at the `]` instead of swallowing the trailing URL. Parentheses
-# are kept, since some valid DOIs contain them (e.g. 10.1016/S0140-6736(00)12345-6).
-DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>{}\[\]]+", re.IGNORECASE)
-# Common OCR/URL trailing artifacts to strip off a captured DOI.
-DOI_TRAILING = ".,;:)]}>\"'"
 
 USER_AGENT = "corpus-reference-resolver/1.0 (+https://github.com/; mailto:{mailto})"
 
@@ -155,20 +149,6 @@ class Settings(BaseSettings):
 # --------------------------------------------------------------------------- #
 # Document parsing
 # --------------------------------------------------------------------------- #
-
-# PLOS/PMC-style asset suffixes appended to an article DOI for a figure (.g001),
-# table (.t001), supplement (.s001) or equation (.e001). We want the article DOI.
-DOI_ASSET_SUFFIX_RE = re.compile(r"\.[gtse]\d{2,}$", re.IGNORECASE)
-
-def clean_doi(raw: str) -> str:
-    doi = raw.strip().rstrip(DOI_TRAILING)
-    doi = DOI_ASSET_SUFFIX_RE.sub("", doi)
-    # OCR sometimes glues a following word; keep it conservative and drop obvious tails.
-    return doi
-
-def extract_doi(text: str) -> str:
-    m = DOI_RE.search(text)
-    return clean_doi(m.group(0)) if m else ""
 
 def looks_like_byline(line: str) -> bool:
     """Heuristic: a byline is a short-ish line of comma-separated capitalized names."""

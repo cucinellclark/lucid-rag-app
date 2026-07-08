@@ -20,16 +20,12 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
-from pathlib import Path
 
 import lancedb
 import pyarrow.compute as pc
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `backend` imports
-
-from backend.app.config import get_settings  # noqa: E402
-from backend.app.logging_config import setup_logging  # noqa: E402
+from backend.app.config import get_settings
+from backend.app.logging_config import setup_logging
 
 logger = logging.getLogger("backend.dedupe")
 
