@@ -60,16 +60,20 @@ async def _highlight_stream(query: str, hits: list[PaperHit]) -> AsyncIterator[s
         yield _sse("done", {"count": 0})
         return
 
-    async def _one(h: PaperHit) -> tuple[str, list[dict]]:
-        async with _HL_SEMAPHORE:
-            spans = await highlight(query, h.chunk_text)
-        return h.hash, [s.model_dump() for s in spans]
+    # Highlight every passage independently; each event is keyed by its chunk id so
+    # the client can target the right passage within a paper's card.
+    chunks = [c for h in hits for c in h.chunks]
 
-    tasks = [asyncio.create_task(_one(h)) for h in hits]
+    async def _one(chunk_id: str, text: str) -> tuple[str, list[dict]]:
+        async with _HL_SEMAPHORE:
+            spans = await highlight(query, text)
+        return chunk_id, [s.model_dump() for s in spans]
+
+    tasks = [asyncio.create_task(_one(c.id, c.text)) for c in chunks]
     try:
         for coro in asyncio.as_completed(tasks):
-            hsh, spans = await coro
-            yield _sse("highlight", {"hash": hsh, "spans": spans})
+            cid, spans = await coro
+            yield _sse("highlight", {"id": cid, "spans": spans})
     except Exception as e:  # noqa: BLE001 - surface + log; the HTTP status is already sent
         logger.exception("Highlighting failed for query=%r", query[:100])
         for t in tasks:

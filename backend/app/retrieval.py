@@ -6,12 +6,50 @@ import logging
 from functools import lru_cache
 
 import lancedb
+from pydantic import BaseModel, ConfigDict, Field
 
 from .config import get_settings
 from .embeddings import embed_query
-from .schemas import PaperHit
+from .schemas import ChunkHit, PaperHit
 
 logger = logging.getLogger(__name__)
+
+
+class _ChunkRow(BaseModel):
+    """A single row from the LanceDB vector search, validated at the boundary.
+
+    Parsing every raw dict into this model gives typed access downstream and asserts
+    the table's schema contract in one place (a missing column fails loudly here rather
+    than silently becoming an empty string). `extra="ignore"` drops the stored vector.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    hash: str
+    chunk_index: int
+    text: str
+    title: str = ""
+    authors: str = ""
+    year: str = ""
+    doi: str = ""
+    doi_url: str = ""
+    citation: str = ""
+    distance: float = Field(alias="_distance")
+
+    @property
+    def similarity(self) -> float:
+        return round(1.0 - self.distance, 4)  # cosine distance -> similarity
+
+
+# Columns we read per hit: every stored column except the vector (unused after search),
+# plus the computed `_distance`. Listing `_distance` explicitly is required — future
+# LanceDB versions won't auto-include it when output columns are specified.
+_ROW_COLUMNS = [
+    "id", "hash", "chunk_index", "text",
+    "title", "authors", "year", "doi", "doi_url", "citation",
+    "_distance",
+]
 
 
 @lru_cache
@@ -28,33 +66,56 @@ def _table():
 
 
 def search_papers(query: str, top_k_papers: int | None = None) -> list[PaperHit]:
-    """Retrieve the best-matching chunk per paper, ranked by cosine similarity."""
+    """Retrieve matching papers, each carrying its best passages, ranked by similarity."""
     s = get_settings()
     k_papers = top_k_papers or s.search_top_k_papers
+    max_chunks = s.search_max_chunks_per_paper
 
     qv = embed_query(query)
-    rows = _table().search(qv).metric("cosine").limit(s.search_top_k_chunks).to_list()
+    raw = (
+        _table()
+        .search(qv)
+        .metric("cosine")
+        .limit(s.search_top_k_chunks)
+        .select(_ROW_COLUMNS)
+        .to_list()
+    )
+    rows = [_ChunkRow.model_validate(r) for r in raw]
     logger.debug("Query %r matched %d chunks", query[:80], len(rows))
 
-    # Keep the single best (lowest-distance) chunk per paper.
-    best: dict[str, dict] = {}
+    # Group every matching chunk under its paper (keyed by hash).
+    grouped: dict[str, list[_ChunkRow]] = {}
     for r in rows:
-        h = r["hash"]
-        if h not in best or r["_distance"] < best[h]["_distance"]:
-            best[h] = r
+        grouped.setdefault(r.hash, []).append(r)
 
-    papers = sorted(best.values(), key=lambda r: r["_distance"])[:k_papers]
-    return [
-        PaperHit(
-            hash=r["hash"],
-            title=r.get("title", ""),
-            authors=r.get("authors", ""),
-            year=r.get("year", ""),
-            doi=r.get("doi", ""),
-            doi_url=r.get("doi_url", ""),
-            citation=r.get("citation", ""),
-            chunk_text=r["text"],
-            score=round(1.0 - float(r["_distance"]), 4),  # cosine distance -> similarity
+    # Rank papers by their single best (lowest-distance) chunk.
+    papers = sorted(grouped.values(), key=lambda g: min(r.distance for r in g))[:k_papers]
+
+    hits: list[PaperHit] = []
+    for group in papers:
+        ranked = sorted(group, key=lambda r: r.distance)
+        if max_chunks > 0:
+            ranked = ranked[:max_chunks]
+        best = ranked[0]
+        hits.append(
+            PaperHit(
+                hash=best.hash,
+                title=best.title,
+                authors=best.authors,
+                year=best.year,
+                doi=best.doi,
+                doi_url=best.doi_url,
+                citation=best.citation,
+                score=best.similarity,
+                chunks=[
+                    ChunkHit(
+                        id=r.id,
+                        chunk_index=r.chunk_index,
+                        text=r.text,
+                        score=r.similarity,
+                    )
+                    for r in ranked
+                ],
+            )
         )
-        for r in papers
-    ]
+    return hits

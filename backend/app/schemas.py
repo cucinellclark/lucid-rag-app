@@ -10,8 +10,17 @@ class SearchRequest(BaseModel):
     top_k: int | None = Field(default=None, ge=1, le=50)
 
 
+class ChunkHit(BaseModel):
+    """A single matching passage within a paper."""
+
+    id: str  # unique chunk id, e.g. "<hash>:<chunk_index>"
+    chunk_index: int
+    text: str
+    score: float
+
+
 class PaperHit(BaseModel):
-    """A retrieved paper: card metadata plus its single best-matching chunk."""
+    """A retrieved paper: card metadata plus its matching passages (best first)."""
 
     hash: str
     title: str
@@ -20,12 +29,12 @@ class PaperHit(BaseModel):
     doi: str = ""
     doi_url: str = ""
     citation: str = ""
-    chunk_text: str
-    score: float
+    score: float  # the paper's best passage score; used to rank papers
+    chunks: list[ChunkHit]
 
 
 class HighlightSpan(BaseModel):
-    """Character offsets into a hit's `chunk_text` (Python str indices)."""
+    """Character offsets into a chunk's `text` (Python str indices)."""
 
     start: int
     end: int

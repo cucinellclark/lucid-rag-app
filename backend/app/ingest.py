@@ -42,15 +42,17 @@ def doi_url(source_url: str, doi: str) -> str:
 
 
 def _existing_hashes(tbl) -> set[str]:
-    try:
-        table = tbl.to_lance().to_table(columns=["hash"])
-        return set(table.column("hash").to_pylist())
-    except Exception:  # noqa: BLE001 - fall back to a full scan
-        try:
-            df = tbl.to_pandas()
-            return set(df["hash"].tolist()) if "hash" in df.columns else set()
-        except Exception:  # noqa: BLE001
-            return set()
+    """Hashes already indexed, so an incremental run can skip them.
+
+    Reads only the ``hash`` column as Arrow, which needs neither pandas nor pylance.
+    A read failure is raised, not swallowed: silently returning an empty set would
+    make the run re-append the entire corpus and duplicate every chunk.
+    """
+    n = tbl.count_rows()
+    if n == 0:
+        return set()
+    arrow = tbl.search().select(["hash"]).limit(n).to_arrow()
+    return set(arrow.column("hash").to_pylist())
 
 
 def _iter_ok_rows(csv_path):

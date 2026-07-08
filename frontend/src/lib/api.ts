@@ -2,6 +2,13 @@
 // We POST a query and receive `hit` events (result cards) followed by
 // `highlight` events (passage offsets) as the highlighting agent finishes each.
 
+export interface ChunkHit {
+  id: string // unique chunk id, e.g. "<hash>:<chunk_index>"
+  chunk_index: number
+  text: string
+  score: number
+}
+
 export interface PaperHit {
   hash: string
   title: string
@@ -10,8 +17,8 @@ export interface PaperHit {
   doi: string
   doi_url: string
   citation: string
-  chunk_text: string
-  score: number
+  score: number // the paper's best passage score
+  chunks: ChunkHit[]
 }
 
 export interface HighlightSpan {
@@ -21,7 +28,7 @@ export interface HighlightSpan {
 
 export interface SearchHandlers {
   onHit: (hit: PaperHit) => void
-  onHighlight: (hash: string, spans: HighlightSpan[]) => void
+  onHighlight: (chunkId: string, spans: HighlightSpan[]) => void
   onDone: (count: number) => void
   onError: (message: string) => void
   signal?: AbortSignal
@@ -90,8 +97,8 @@ export async function searchStream(query: string, h: SearchHandlers): Promise<vo
             h.onHit(parsed.data as PaperHit)
             break
           case 'highlight': {
-            const d = parsed.data as { hash: string; spans: HighlightSpan[] }
-            h.onHighlight(d.hash, d.spans)
+            const d = parsed.data as { id: string; spans: HighlightSpan[] }
+            h.onHighlight(d.id, d.spans)
             break
           }
           case 'done':
