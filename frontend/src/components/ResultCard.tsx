@@ -7,18 +7,16 @@ import { HighlightedText } from '@/components/HighlightedText'
 
 interface Props {
   hit: PaperHit
-  spans: HighlightSpan[] | null // null = highlighting still in progress
+  // Maps each chunk id to its highlight spans; a value of null (or missing) means
+  // highlighting for that passage is still in progress.
+  spansByChunk: Record<string, HighlightSpan[] | null>
 }
 
-export function ResultCard({ hit, spans }: Props) {
+export function ResultCard({ hit, spansByChunk }: Props) {
   return (
-    <Card className="relative transition-shadow hover:shadow-md">
-      {/* Highlighting-in-progress indicator, absolutely positioned so it never shifts layout. */}
-      {spans === null && (
-        <Spinner className="absolute right-4 top-4 size-4 text-muted-foreground" />
-      )}
+    <Card className="transition-shadow hover:shadow-md">
       <CardHeader>
-        <CardTitle className="pr-6 text-base leading-snug">{hit.title || 'Untitled'}</CardTitle>
+        <CardTitle className="text-base leading-snug">{hit.title || 'Untitled'}</CardTitle>
         {hit.authors && (
           <CardDescription className="line-clamp-2">{hit.authors}</CardDescription>
         )}
@@ -35,13 +33,29 @@ export function ResultCard({ hit, spans }: Props) {
               <ExternalLink className="size-3" />
             </a>
           )}
-          <span className="ml-auto tabular-nums">score {hit.score.toFixed(3)}</span>
+          {hit.chunks.length > 1 && (
+            <span className="ml-auto">
+              {hit.chunks.length} passages
+            </span>
+          )}
         </div>
       </CardHeader>
-      <CardContent>
-        <div className="rounded-md border bg-muted/30 p-3">
-          <HighlightedText text={hit.chunk_text} spans={spans ?? []} />
-        </div>
+      <CardContent className="flex flex-col gap-3">
+        {hit.chunks.map((chunk) => {
+          const spans = spansByChunk[chunk.id] ?? null // null = highlighting in progress
+          return (
+            <div key={chunk.id} className="relative rounded-md border bg-muted/30 p-3">
+              {/* Per-passage highlighting indicator, positioned so it never shifts layout. */}
+              {spans === null && (
+                <Spinner className="absolute right-3 top-3 size-4 text-muted-foreground" />
+              )}
+              <div className="mb-2 pr-6 text-xs tabular-nums text-muted-foreground">
+                score {chunk.score.toFixed(3)}
+              </div>
+              <HighlightedText text={chunk.text} spans={spans ?? []} />
+            </div>
+          )
+        })}
       </CardContent>
     </Card>
   )

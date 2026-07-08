@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     # Retrieval.
     search_top_k_chunks: int = 30
     search_top_k_papers: int = 10
+    # Max passages surfaced per paper (best-scoring first). <= 0 means no cap.
+    search_max_chunks_per_paper: int = 3
 
     # CORS: allowed frontend origins (comma-separated in env if overridden).
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

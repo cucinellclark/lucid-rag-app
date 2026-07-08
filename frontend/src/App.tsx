@@ -11,15 +11,14 @@ import {
 import { ResultCard } from '@/components/ResultCard'
 import { searchStream, type HighlightSpan, type PaperHit } from '@/lib/api'
 
-interface CardState {
-  hit: PaperHit
-  spans: HighlightSpan[] | null // null while the highlighting agent is still working
-}
+// Highlight spans arrive per passage; null = highlighting still in progress for that chunk.
+type SpansByChunk = Record<string, HighlightSpan[] | null>
 
 type Status = 'idle' | 'loading' | 'done' | 'error'
 
 export default function App() {
-  const [cards, setCards] = useState<CardState[]>([])
+  const [cards, setCards] = useState<PaperHit[]>([])
+  const [spans, setSpans] = useState<SpansByChunk>({})
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState('')
   const [activeQuery, setActiveQuery] = useState('')
@@ -34,15 +33,24 @@ export default function App() {
     abortRef.current = ac
 
     setCards([])
+    setSpans({})
     setError('')
     setStatus('loading')
     setActiveQuery(query)
 
     await searchStream(query, {
       signal: ac.signal,
-      onHit: (hit) => setCards((prev) => [...prev, { hit, spans: null }]),
-      onHighlight: (hash, spans) =>
-        setCards((prev) => prev.map((c) => (c.hit.hash === hash ? { ...c, spans } : c))),
+      onHit: (hit) => {
+        setCards((prev) => [...prev, hit])
+        // Seed every passage as "in progress" until its highlight event arrives.
+        setSpans((prev) => {
+          const next = { ...prev }
+          for (const c of hit.chunks) next[c.id] = null
+          return next
+        })
+      },
+      onHighlight: (chunkId, spans) =>
+        setSpans((prev) => ({ ...prev, [chunkId]: spans })),
       onDone: () => setStatus((s) => (s === 'error' ? s : 'done')),
       onError: (msg) => {
         setError(msg)
@@ -92,8 +100,8 @@ export default function App() {
       )}
 
       <div className="flex flex-col gap-4">
-        {cards.map((c) => (
-          <ResultCard key={c.hit.hash} hit={c.hit} spans={c.spans} />
+        {cards.map((hit) => (
+          <ResultCard key={hit.hash} hit={hit} spansByChunk={spans} />
         ))}
       </div>
     </div>
