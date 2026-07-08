@@ -1,0 +1,29 @@
+[project]
+name = "lucid-webui-corpus"
+version = "0.1.0"
+description = "Resolve paper references (citation + DOI) for the hashed .mmd corpus via Firecrawl + Crossref."
+requires-python = ">=3.11"
+dependencies = [
+    "firecrawl-py>=4.31.0",
+    "httpx>=0.28.1",
+    "pydantic>=2.13.4",
+    "pydantic-settings>=2.14.2",
+]
+
+[dependency-groups]
+web = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "openai>=1.55",
+    "pydantic-ai-slim[openai]>=0.0.14",
+    "lancedb>=0.15",
+    "tiktoken>=0.8",
+    "numpy>=2",
+    "tqdm>=4.67",
+]
+dev = [
+    "pytest>=8",
+]
+
+[tool.uv]
+package = false

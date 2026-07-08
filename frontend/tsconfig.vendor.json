@@ -1,0 +1,20 @@
+{
+  // Vendored, generated components (shadcn/ui + ai-elements) carry version drift we
+  // don't want to typecheck. This composite project emits declarations for them with
+  // `noCheck`, so the app project resolves their imports to .d.ts (skipped by
+  // skipLibCheck) instead of type-checking the .tsx source.
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "composite": true,
+    "noCheck": true,
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "./node_modules/.cache/vendor-types",
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.vendor.tsbuildinfo",
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  },
+  "include": ["src/components/ui", "src/components/ai-elements", "src/lib/utils.ts"],
+  "exclude": []
+}

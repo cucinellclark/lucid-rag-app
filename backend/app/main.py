@@ -1,0 +1,98 @@
+"""FastAPI app: health check + streaming RAG search.
+
+Error handling: nothing is swallowed. Retrieval (embedding + vector search) runs
+*before* the stream starts, so its failures surface as a real HTTP 500 (logged with a
+traceback by the exception handler). Once the SSE stream has started we can no longer
+change the HTTP status, so a mid-stream highlighting failure is logged with its full
+traceback and surfaced to the client as an `error` event before the stream ends.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import AsyncIterator
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
+
+from .agent import highlight
+from .config import get_settings
+from .logging_config import setup_logging
+from .retrieval import search_papers
+from .schemas import PaperHit, SearchRequest
+
+setup_logging(get_settings().log_level)
+logger = logging.getLogger(__name__)
+
+app = FastAPI(title="Corpus RAG Search")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_origin_list,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Bound concurrent LLM calls to the gateway.
+_HL_SEMAPHORE = asyncio.Semaphore(8)
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
+    """Log the full traceback and return a descriptive 500 (for non-streaming paths)."""
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": f"{type(exc).__name__}: {exc}"})
+
+
+def _sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+async def _highlight_stream(query: str, hits: list[PaperHit]) -> AsyncIterator[str]:
+    # Emit the retrieved cards immediately.
+    for h in hits:
+        yield _sse("hit", h.model_dump())
+
+    if not hits:
+        yield _sse("done", {"count": 0})
+        return
+
+    async def _one(h: PaperHit) -> tuple[str, list[dict]]:
+        async with _HL_SEMAPHORE:
+            spans = await highlight(query, h.chunk_text)
+        return h.hash, [s.model_dump() for s in spans]
+
+    tasks = [asyncio.create_task(_one(h)) for h in hits]
+    try:
+        for coro in asyncio.as_completed(tasks):
+            hsh, spans = await coro
+            yield _sse("highlight", {"hash": hsh, "spans": spans})
+    except Exception as e:  # noqa: BLE001 - surface + log; the HTTP status is already sent
+        logger.exception("Highlighting failed for query=%r", query[:100])
+        for t in tasks:
+            t.cancel()
+        yield _sse("error", {"message": f"{type(e).__name__}: {e}"})
+        return
+
+    yield _sse("done", {"count": len(hits)})
+
+
+@app.get("/api/health")
+async def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.post("/api/search")
+async def search(req: SearchRequest) -> StreamingResponse:
+    # Retrieval first: any failure here propagates to the exception handler as an HTTP
+    # error, rather than being hidden inside the stream.
+    hits = await asyncio.to_thread(search_papers, req.query, req.top_k)
+    logger.info("search query=%r -> %d hits", req.query[:100], len(hits))
+    return StreamingResponse(
+        _highlight_stream(req.query, hits),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

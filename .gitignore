@@ -1,0 +1,10 @@
+corpus/
+.env
+.venv/
+__pycache__/
+uv.lock
+
+# Frontend
+node_modules/
+frontend/dist/
+.pytest_cache/

@@ -1,0 +1,79 @@
+"""Application configuration, loaded from the shared `.env` at the repo root.
+
+The reference resolver and this web app read the same `.env`. Gateway credentials
+are optional at import time so the app (and tests) can be imported without them;
+they are only required when actually embedding or calling the LLM.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Repo root = two levels up from this file (backend/app/config.py -> repo root).
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(REPO_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Embeddings gateway (OpenAI-compatible).
+    embeddings_base_url: str = "https://your-gateway.example/v1"
+    embeddings_api_key: str = ""
+    embeddings_model: str = "text-embedding-3-small"
+
+    # LLM gateway (OpenAI-compatible) for the highlighting agent.
+    llm_base_url: str = "https://your-gateway.example/v1"
+    llm_api_key: str = ""
+    llm_model: str = "gpt-4o-mini"
+
+    # Data locations (relative paths resolve against the repo root).
+    lancedb_path: str = "corpus/lancedb"
+    lancedb_table: str = "chunks"
+    corpus_dir: str = "corpus/all_markdown"
+    references_csv: str = "corpus/references.csv"
+
+    # Chunking.
+    chunk_tokens: int = 500
+    chunk_overlap: int = 75
+
+    # Retrieval.
+    search_top_k_chunks: int = 30
+    search_top_k_papers: int = 10
+
+    # CORS: allowed frontend origins (comma-separated in env if overridden).
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # Logging verbosity (DEBUG, INFO, WARNING, ERROR).
+    log_level: str = "INFO"
+
+    def _abs(self, p: str) -> Path:
+        path = Path(p)
+        return path if path.is_absolute() else REPO_ROOT / path
+
+    @property
+    def lancedb_path_abs(self) -> Path:
+        return self._abs(self.lancedb_path)
+
+    @property
+    def corpus_dir_abs(self) -> Path:
+        return self._abs(self.corpus_dir)
+
+    @property
+    def references_csv_abs(self) -> Path:
+        return self._abs(self.references_csv)
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
