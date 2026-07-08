@@ -58,7 +58,10 @@ CROSSREF_WORK_URL = "https://api.crossref.org/works/{doi}"
 CROSSREF_QUERY_URL = "https://api.crossref.org/works"
 
 # DOI syntax per Crossref recommendation; trailing junk is trimmed afterwards.
-DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>{}]+", re.IGNORECASE)
+# Square brackets are excluded so a DOI written as a markdown link — [10.x/y](https://
+# doi.org/10.x/y) — stops at the `]` instead of swallowing the trailing URL. Parentheses
+# are kept, since some valid DOIs contain them (e.g. 10.1016/S0140-6736(00)12345-6).
+DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>{}\[\]]+", re.IGNORECASE)
 # Common OCR/URL trailing artifacts to strip off a captured DOI.
 DOI_TRAILING = ".,;:)]}>\"'"
 
