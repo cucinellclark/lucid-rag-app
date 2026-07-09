@@ -24,3 +24,29 @@ def test_doi_with_parentheses_is_preserved():
 def test_truncated_doi_has_no_recoverable_suffix():
     # "10.5772/" with no article id after the slash: nothing valid to extract.
     assert extract_doi("10.5772/](http://dx.doi.org/10.5772/") == ""
+
+
+def test_glued_doi_word_after_digit_is_stripped():
+    # OCR glues the literal word "doi" straight onto a digit-terminated suffix.
+    assert extract_doi("10.1021/jacs.0c00000A3158doi") == "10.1021/jacs.0c00000A3158"
+
+
+def test_legit_suffix_ending_in_doi_is_preserved():
+    # "doi" following a letter is part of the identifier, not an OCR artifact.
+    assert extract_doi("10.1234/abcdoi") == "10.1234/abcdoi"
+
+
+def test_dot_doi_tail_is_preserved():
+    # A ".doi" tail (preceded by a letter, not a digit) must survive intact.
+    assert extract_doi("10.5334/joctm.doi") == "10.5334/joctm.doi"
+
+
+def test_parenthesised_digits_are_not_truncated():
+    # Only the "(0123456789...)" OCR counter is stripped; other parenthesised
+    # digit runs belong to the DOI.
+    assert extract_doi("10.1000/foo(123456)bar") == "10.1000/foo(123456)bar"
+
+
+def test_ocr_counter_artifact_is_stripped():
+    # The Springer/Nature "(0123456789().,-vol...)" counter is not part of the DOI.
+    assert extract_doi("10.1093/nar/gkk1234(0123456789().,-vol)") == "10.1093/nar/gkk1234"
