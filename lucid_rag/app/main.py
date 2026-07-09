@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from lucid_rag.app.agent import highlight
 from lucid_rag.app.config import get_settings
 from lucid_rag.app.logging_config import setup_logging
-from lucid_rag.app.retrieval import search_papers
+from lucid_rag.app.retrieval import corpus_stats, search_papers
 from lucid_rag.app.schemas import PaperHit, SearchRequest
 
 if TYPE_CHECKING:
@@ -93,6 +93,13 @@ async def _highlight_stream(query: str, hits: list[PaperHit]) -> AsyncIterator[s
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/stats")
+async def stats() -> dict[str, int]:
+    # Blocking LanceDB scan; run off the event loop like the search path. A missing
+    # table propagates as an HTTP 500, same as retrieval.
+    return await asyncio.to_thread(corpus_stats)
 
 
 @app.post("/api/search")

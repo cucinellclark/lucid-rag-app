@@ -129,3 +129,15 @@ def search_papers(query: str, top_k_papers: int | None = None) -> list[PaperHit]
             )
         )
     return hits
+
+
+def corpus_stats() -> dict[str, int]:
+    """Corpus size for the UI: distinct papers (by hash) and total chunks (rows).
+
+    Uses the same table as the search path; a missing table raises the same
+    RuntimeError from `_table()` that search does. The scan projects only the
+    `hash` column (one row per chunk) to keep it cheap.
+    """
+    arrow = _table().search().select(["hash"]).to_arrow()
+    hashes = arrow.column("hash").to_pylist()
+    return {"papers": len(set(hashes)), "chunks": arrow.num_rows}
