@@ -26,6 +26,23 @@ export interface HighlightSpan {
   end: number
 }
 
+export interface CorpusStats {
+  papers: number
+  chunks: number
+}
+
+// Corpus size for the header. Returns null if the backend is unreachable or the
+// table isn't ready (500) — the UI simply renders nothing in that case.
+export async function fetchStats(signal?: AbortSignal): Promise<CorpusStats | null> {
+  try {
+    const res = await fetch('/api/stats', { signal })
+    if (!res.ok) return null
+    return (await res.json()) as CorpusStats
+  } catch {
+    return null
+  }
+}
+
 export interface SearchHandlers {
   onHit: (hit: PaperHit) => void
   onHighlight: (chunkId: string, spans: HighlightSpan[]) => void

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   PromptInput,
@@ -9,7 +9,13 @@ import {
   type PromptInputMessage,
 } from '@/components/ai-elements/prompt-input'
 import { ResultCard } from '@/components/ResultCard'
-import { searchStream, type HighlightSpan, type PaperHit } from '@/lib/api'
+import {
+  fetchStats,
+  searchStream,
+  type CorpusStats,
+  type HighlightSpan,
+  type PaperHit,
+} from '@/lib/api'
 
 // Highlight spans arrive per passage; null = highlighting still in progress for that chunk.
 type SpansByChunk = Record<string, HighlightSpan[] | null>
@@ -22,7 +28,14 @@ export default function App() {
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState('')
   const [activeQuery, setActiveQuery] = useState('')
+  const [stats, setStats] = useState<CorpusStats | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    const ac = new AbortController()
+    fetchStats(ac.signal).then(setStats)
+    return () => ac.abort()
+  }, [])
 
   async function handleSubmit(message: PromptInputMessage) {
     const query = message.text.trim()
@@ -65,11 +78,16 @@ export default function App() {
   return (
     <div className="mx-auto min-h-screen max-w-3xl px-4 py-10">
       <header className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Corpus Search</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">LUCID Discovery Search</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Semantic search over the paper corpus. Each result highlights the passage most
-          relevant to your query.
+          Semantic retrieval across the low-dose radiation literature.
         </p>
+        {stats && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {stats.papers.toLocaleString()} papers · {stats.chunks.toLocaleString()} passages
+            indexed
+          </p>
+        )}
       </header>
 
       <PromptInput onSubmit={handleSubmit} className="mb-8">
