@@ -1,12 +1,19 @@
-"""Build the LanceDB `chunks` table from references.csv joined to the .mmd corpus.
+"""Build the LanceDB `chunks` table from references.csv joined to one or more corpora.
 
 Only rows with ``status == "ok"`` are indexed (these have a resolved title + DOI).
 The run is resumable: hashes already present in the table are skipped, so re-running
 picks up newly-resolved documents as the CSV grows.
 
+Each corpus is a (directory, extension) pair; a document's file is resolved as
+``{dir}/{hash}{ext}``. With no ``--corpus-dir`` flag the single ``.mmd`` corpus from
+settings is used. When the same hash exists in more than one corpus it is indexed
+once, preferring the ``.mmd`` source (higher quality).
+
 Usage:
     uv run python -m lucid_rag.app.ingest --limit 50 --rebuild
-    uv run python -m lucid_rag.app.ingest            # full, incremental
+    uv run python -m lucid_rag.app.ingest            # full, incremental, .mmd only
+    uv run python -m lucid_rag.app.ingest \\
+        --corpus-dir corpus/all_markdown:.mmd --corpus-dir corpus/TXT:.txt
 """
 
 from __future__ import annotations
@@ -16,6 +23,7 @@ import csv
 import logging
 import sys
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import lancedb
@@ -23,11 +31,10 @@ from tqdm import tqdm
 from tqdm.contrib.logging import logging_redirect_tqdm
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-    from pathlib import Path
+    from collections.abc import Callable, Iterator
 
-from lucid_rag.app.chunking import chunk_document, clean_mmd
-from lucid_rag.app.config import get_settings
+from lucid_rag.app.chunking import chunk_document, clean_mmd, clean_text
+from lucid_rag.app.config import REPO_ROOT, get_settings
 from lucid_rag.app.embeddings import embed_texts
 from lucid_rag.app.logging_config import setup_logging
 
@@ -44,6 +51,31 @@ def doi_url(source_url: str, doi: str) -> str:
     if doi:
         return f"https://doi.org/{doi}"
     return ""
+
+
+def _parse_corpus_spec(spec: str) -> tuple[Path, str]:
+    """Parse a ``--corpus-dir`` value of the form ``SRC:EXT`` into ``(dir, ext)``.
+
+    Splits on the last colon so SRC may itself contain one. EXT is normalized to
+    keep a leading dot; SRC resolves against the repo root unless absolute.
+    """
+    src, sep, ext = spec.rpartition(":")
+    src, ext = src.strip(), ext.strip()
+    if not sep or not src or not ext:
+        raise argparse.ArgumentTypeError(
+            f"--corpus-dir expects SRC:EXT (e.g. corpus/TXT:.txt), got {spec!r}"
+        )
+    if not ext.startswith("."):
+        ext = "." + ext
+    path = Path(src)
+    if not path.is_absolute():
+        path = REPO_ROOT / path
+    return path, ext
+
+
+def _clean_for(ext: str) -> Callable[[str], str]:
+    """Cleaner for a given extension: Mathpix cleanup for `.mmd`, else raw-text."""
+    return clean_mmd if ext == ".mmd" else clean_text
 
 
 def _existing_hashes(tbl: lancedb.table.Table) -> set[str]:
@@ -67,9 +99,23 @@ def _iter_ok_rows(csv_path: Path) -> Iterator[dict[str, Any]]:
                 yield row
 
 
-def ingest(limit: int | None, rebuild: bool, batch_size: int) -> None:
+def ingest(
+    limit: int | None,
+    rebuild: bool,
+    batch_size: int,
+    corpora: list[tuple[Path, str]] | None = None,
+) -> None:
     s = get_settings()
-    corpus_dir = s.corpus_dir_abs
+    # Default to the single .mmd corpus from settings (backward compatible).
+    if not corpora:
+        corpora = [(s.corpus_dir_abs, ".mmd")]
+    # Resolve each hash against .mmd first, so a hash present in several corpora is
+    # indexed once from its highest-quality source.
+    ordered = sorted(corpora, key=lambda c: c[1] != ".mmd")
+    logger.info(
+        "Corpora (in preference order): %s",
+        ", ".join(f"{d}/*{e}" for d, e in ordered),
+    )
     db = lancedb.connect(str(s.lancedb_path_abs))
 
     if rebuild and s.lancedb_table in db.table_names():
@@ -140,13 +186,20 @@ def ingest(limit: int | None, rebuild: bool, batch_size: int) -> None:
         bar = tqdm(new_rows, total=total, desc="Ingesting", unit="doc")
         for row in bar:
             h = row["hash"].strip()
-            mmd_path = corpus_dir / f"{h}.mmd"
-            if not mmd_path.exists():
-                logger.warning("missing .mmd for hash %s (skipping)", h)
+            resolved: tuple[Path, str] | None = None
+            for cdir, ext in ordered:
+                candidate = cdir / f"{h}{ext}"
+                if candidate.exists():
+                    resolved = (candidate, ext)
+                    break
+            if resolved is None:
+                logger.warning("no corpus file for hash %s (skipping)", h)
                 docs_skipped += 1
                 continue
 
-            text = clean_mmd(mmd_path.read_text(encoding="utf-8", errors="replace"))
+            src_path, src_ext = resolved
+            raw = src_path.read_text(encoding="utf-8", errors="replace")
+            text = _clean_for(src_ext)(raw)
             chunks = chunk_document(
                 text, chunk_tokens=s.chunk_tokens, chunk_overlap=s.chunk_overlap
             )
@@ -225,9 +278,23 @@ def main() -> None:
         default=128,
         help="max texts per embeddings request (strictly enforced)",
     )
+    ap.add_argument(
+        "--corpus-dir",
+        action="append",
+        dest="corpora",
+        metavar="SRC:EXT",
+        type=_parse_corpus_spec,
+        help="a corpus source dir and file extension, e.g. corpus/TXT:.txt; "
+        "repeatable. Omit to use the single .mmd corpus from settings.",
+    )
     args = ap.parse_args()
     setup_logging(get_settings().log_level)
-    ingest(limit=args.limit, rebuild=args.rebuild, batch_size=args.batch_size)
+    ingest(
+        limit=args.limit,
+        rebuild=args.rebuild,
+        batch_size=args.batch_size,
+        corpora=args.corpora,
+    )
 
 
 if __name__ == "__main__":

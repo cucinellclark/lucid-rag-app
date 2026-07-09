@@ -45,6 +45,18 @@ def clean_mmd(text: str) -> str:
     return text.strip()
 
 
+def clean_text(text: str) -> str:
+    """Light cleanup for raw-text (non-Mathpix) corpora, e.g. `.txt`.
+
+    Collapses trailing whitespace and runs of blank lines only. Unlike `clean_mmd`
+    it makes no Mathpix-specific edits (no math-delimiter unwrapping, no DOI-tag
+    stripping), so plain prose passes through untouched.
+    """
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
 def _split_oversized(para: str, max_tokens: int, overlap: int) -> list[str]:
     """Split a single over-long paragraph into overlapping token windows."""
     toks = _ENC.encode(para)
