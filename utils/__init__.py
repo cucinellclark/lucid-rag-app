@@ -1,1 +1,1 @@
-"""Small, dependency-light utilities shared across the resolver, repair scripts, and app."""
+"""Small, dependency-light utilities shared across the resolver and app."""

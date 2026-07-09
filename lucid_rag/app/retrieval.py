@@ -8,9 +8,9 @@ from functools import lru_cache
 import lancedb
 from pydantic import BaseModel, ConfigDict, Field
 
-from .config import get_settings
-from .embeddings import embed_query
-from .schemas import ChunkHit, PaperHit
+from lucid_rag.app.config import get_settings
+from lucid_rag.app.embeddings import embed_query
+from lucid_rag.app.schemas import ChunkHit, PaperHit
 
 logger = logging.getLogger(__name__)
 
@@ -46,27 +46,35 @@ class _ChunkRow(BaseModel):
 # plus the computed `_distance`. Listing `_distance` explicitly is required — future
 # LanceDB versions won't auto-include it when output columns are specified.
 _ROW_COLUMNS = [
-    "id", "hash", "chunk_index", "text",
-    "title", "authors", "year", "doi", "doi_url", "citation",
+    "id",
+    "hash",
+    "chunk_index",
+    "text",
+    "title",
+    "authors",
+    "year",
+    "doi",
+    "doi_url",
+    "citation",
     "_distance",
 ]
 
 
 @lru_cache
-def _table():
+def _table() -> lancedb.table.Table:
     s = get_settings()
     db = lancedb.connect(str(s.lancedb_path_abs))
     if s.lancedb_table not in db.table_names():
         raise RuntimeError(
             f"LanceDB table '{s.lancedb_table}' not found at {s.lancedb_path_abs}. "
-            f"Run: uv run python -m backend.app.ingest"
+            f"Run: uv run python -m lucid_rag.app.ingest"
         )
     logger.debug("Opened LanceDB table '%s' at %s", s.lancedb_table, s.lancedb_path_abs)
     return db.open_table(s.lancedb_table)
 
 
 def search_papers(query: str, top_k_papers: int | None = None) -> list[PaperHit]:
-    """Retrieve matching papers, each carrying its best passages, ranked by similarity."""
+    """Retrieve matching papers, each with its best passages, ranked by similarity."""
     s = get_settings()
     k_papers = top_k_papers or s.search_top_k_papers
     max_chunks = s.search_max_chunks_per_paper
@@ -89,7 +97,9 @@ def search_papers(query: str, top_k_papers: int | None = None) -> list[PaperHit]
         grouped.setdefault(r.hash, []).append(r)
 
     # Rank papers by their single best (lowest-distance) chunk.
-    papers = sorted(grouped.values(), key=lambda g: min(r.distance for r in g))[:k_papers]
+    papers = sorted(grouped.values(), key=lambda g: min(r.distance for r in g))[
+        :k_papers
+    ]
 
     hits: list[PaperHit] = []
     for group in papers:

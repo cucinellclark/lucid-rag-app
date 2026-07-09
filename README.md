@@ -43,8 +43,8 @@ query ─► embed ─► LanceDB ANN ─► group chunks to papers ─► SSE `
    time to pick up newly-resolved documents — it's incremental):
 
    ```bash
-   uv run python -m backend.app.ingest --limit 50 --rebuild   # quick test slice
-   uv run python -m backend.app.ingest                        # full corpus
+   uv run python -m lucid_rag.app.ingest --limit 50 --rebuild   # quick test slice
+   uv run python -m lucid_rag.app.ingest                        # full corpus
    ```
 
 4. **Frontend deps.**
@@ -59,7 +59,7 @@ Two terminals:
 
 ```bash
 # Terminal 1 — API on :8000
-uv run uvicorn backend.app.main:app --reload
+uv run uvicorn lucid_rag.app.main:app --reload
 
 # Terminal 2 — UI on :5173 (proxies /api → :8000)
 cd frontend && npm run dev
@@ -71,14 +71,14 @@ Open http://localhost:5173 and search, e.g.
 ## Tests
 
 ```bash
-uv run pytest backend/tests          # chunking + retrieval (no gateway needed)
+uv run pytest lucid_rag/tests        # chunking + retrieval (no gateway needed)
 cd frontend && npm run build         # typecheck + production build
 ```
 
 ## Layout
 
 ```
-backend/app/
+lucid_rag/app/
   config.py       settings (pydantic-settings, reads .env)
   chunking.py     .mmd cleanup + token-window chunker
   embeddings.py   OpenAI-compatible embeddings client

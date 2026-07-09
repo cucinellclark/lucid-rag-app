@@ -3,6 +3,7 @@
 Deliberately free of scraping/network dependencies (no firecrawl, httpx, etc.) so they
 can be imported and unit-tested on their own, without pulling in the reference resolver.
 """
+
 from __future__ import annotations
 
 import re

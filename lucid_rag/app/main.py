@@ -12,17 +12,20 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from .agent import highlight
-from .config import get_settings
-from .logging_config import setup_logging
-from .retrieval import search_papers
-from .schemas import PaperHit, SearchRequest
+from lucid_rag.app.agent import highlight
+from lucid_rag.app.config import get_settings
+from lucid_rag.app.logging_config import setup_logging
+from lucid_rag.app.retrieval import search_papers
+from lucid_rag.app.schemas import PaperHit, SearchRequest
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
 
 setup_logging(get_settings().log_level)
 logger = logging.getLogger(__name__)
@@ -44,10 +47,13 @@ _HL_SEMAPHORE = asyncio.Semaphore(8)
 async def _unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
     """Log the full traceback and return a descriptive 500 (for non-streaming paths)."""
     logger.exception("Unhandled error on %s %s", request.method, request.url.path)
-    return JSONResponse(status_code=500, content={"detail": f"{type(exc).__name__}: {exc}"})
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"{type(exc).__name__}: {exc}"},
+    )
 
 
-def _sse(event: str, data: dict) -> str:
+def _sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
@@ -64,7 +70,7 @@ async def _highlight_stream(query: str, hits: list[PaperHit]) -> AsyncIterator[s
     # the client can target the right passage within a paper's card.
     chunks = [c for h in hits for c in h.chunks]
 
-    async def _one(chunk_id: str, text: str) -> tuple[str, list[dict]]:
+    async def _one(chunk_id: str, text: str) -> tuple[str, list[dict[str, Any]]]:
         async with _HL_SEMAPHORE:
             spans = await highlight(query, text)
         return chunk_id, [s.model_dump() for s in spans]
@@ -85,7 +91,7 @@ async def _highlight_stream(query: str, hits: list[PaperHit]) -> AsyncIterator[s
 
 
 @app.get("/api/health")
-async def health() -> dict:
+async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 

@@ -9,8 +9,15 @@ heading to each chunk for context.
 from __future__ import annotations
 
 import re
+from typing import TypedDict
 
 import tiktoken
+
+
+class Chunk(TypedDict):
+    chunk_index: int
+    text: str
+
 
 # cl100k_base matches text-embedding-3-* tokenization; used only for sizing.
 _ENC = tiktoken.get_encoding("cl100k_base")
@@ -30,7 +37,7 @@ def clean_mmd(text: str) -> str:
     # Unwrap Mathpix math delimiters, keeping the inner content.
     text = _MATH_INLINE_RE.sub(lambda m: m.group(1), text)
     text = _MATH_DISPLAY_RE.sub(lambda m: m.group(1), text)
-    # Drop trailing figure-caption DOI tags like "doi:10.1371/journal.pone.0006611.g001".
+    # Drop trailing figure-caption DOI tags like "doi:10.1371/....g001".
     text = _DOI_TAG_RE.sub("", text)
     # Normalize whitespace.
     text = re.sub(r"[ \t]+\n", "\n", text)
@@ -62,7 +69,7 @@ def chunk_document(
     *,
     chunk_tokens: int = 500,
     chunk_overlap: int = 75,
-) -> list[dict]:
+) -> list[Chunk]:
     """Chunk already-cleaned document text.
 
     Returns a list of ``{"chunk_index": int, "text": str}`` in document order.
@@ -83,7 +90,9 @@ def chunk_document(
     expanded: list[tuple[str, str]] = []
     for h, p in units:
         if _ntok(p) > chunk_tokens:
-            expanded.extend((h, piece) for piece in _split_oversized(p, chunk_tokens, chunk_overlap))
+            expanded.extend(
+                (h, piece) for piece in _split_oversized(p, chunk_tokens, chunk_overlap)
+            )
         else:
             expanded.append((h, p))
 

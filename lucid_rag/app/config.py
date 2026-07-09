@@ -12,7 +12,7 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Repo root = two levels up from this file (backend/app/config.py -> repo root).
+# Repo root = two levels up from this file (lucid_rag/app/config.py -> repo root).
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 

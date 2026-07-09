@@ -4,6 +4,11 @@ corpus/
 __pycache__/
 uv.lock
 
+# Python build artifacts
+*.egg-info/
+build/
+dist/
+
 # Frontend
 node_modules/
 frontend/dist/
