@@ -3,13 +3,17 @@
 Uses deterministic 8-d vectors and a fake query embedder, so it needs no gateway.
 """
 
+from pathlib import Path
+from typing import Any
+
 import lancedb
 import pytest
 
-import backend.app.retrieval as retrieval
+import lucid_rag.app.retrieval as retrieval
+from lucid_rag.app.config import get_settings
 
 
-def _rec(hash_: str, idx: int, vector: list[float]) -> dict:
+def _rec(hash_: str, idx: int, vector: list[float]) -> dict[str, Any]:
     return {
         "id": f"{hash_}:{idx}",
         "hash": hash_,
@@ -26,7 +30,7 @@ def _rec(hash_: str, idx: int, vector: list[float]) -> dict:
 
 
 @pytest.fixture
-def fake_table(tmp_path, monkeypatch):
+def fake_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     db = lancedb.connect(str(tmp_path / "db"))
     rows = [
         _rec("A", 0, [1.0, 0, 0, 0, 0, 0, 0, 0]),
@@ -41,7 +45,7 @@ def fake_table(tmp_path, monkeypatch):
     return tbl
 
 
-def test_search_groups_to_one_card_per_paper(fake_table):
+def test_search_groups_to_one_card_per_paper(fake_table: Any) -> None:
     hits = retrieval.search_papers("anything", top_k_papers=5)
 
     hashes = [h.hash for h in hits]
@@ -53,7 +57,7 @@ def test_search_groups_to_one_card_per_paper(fake_table):
     assert 0.0 <= hits[0].score <= 1.0
 
 
-def test_paper_carries_multiple_passages_best_first(fake_table):
+def test_paper_carries_multiple_passages_best_first(fake_table: Any) -> None:
     hits = retrieval.search_papers("anything", top_k_papers=5)
     paper_a = next(h for h in hits if h.hash == "A")
 
@@ -66,9 +70,9 @@ def test_paper_carries_multiple_passages_best_first(fake_table):
     assert paper_a.score == paper_a.chunks[0].score
 
 
-def test_max_chunks_per_paper_is_configurable(fake_table, monkeypatch):
-    from backend.app.config import get_settings
-
+def test_max_chunks_per_paper_is_configurable(
+    fake_table: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     get_settings.cache_clear()
     monkeypatch.setenv("SEARCH_MAX_CHUNKS_PER_PAPER", "1")
     try:
@@ -80,6 +84,6 @@ def test_max_chunks_per_paper_is_configurable(fake_table, monkeypatch):
         get_settings.cache_clear()
 
 
-def test_top_k_papers_limits_results(fake_table):
+def test_top_k_papers_limits_results(fake_table: Any) -> None:
     hits = retrieval.search_papers("anything", top_k_papers=2)
     assert len(hits) == 2

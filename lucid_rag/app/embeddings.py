@@ -12,7 +12,7 @@ from functools import lru_cache
 import httpx
 from openai import OpenAI
 
-from .config import get_settings
+from lucid_rag.app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +20,11 @@ logger = logging.getLogger(__name__)
 @lru_cache
 def _client() -> OpenAI:
     s = get_settings()
-    logger.debug("Embeddings client base_url=%s model=%s", s.embeddings_base_url, s.embeddings_model)
+    logger.debug(
+        "Embeddings client base_url=%s model=%s",
+        s.embeddings_base_url,
+        s.embeddings_model,
+    )
     http_client = httpx.Client(transport=httpx.HTTPTransport(retries=3), timeout=60.0)
     return OpenAI(
         base_url=s.embeddings_base_url,

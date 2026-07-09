@@ -16,8 +16,8 @@ from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
-from .config import get_settings
-from .schemas import HighlightSpan, Highlights
+from lucid_rag.app.config import get_settings
+from lucid_rag.app.schemas import Highlights, HighlightSpan
 
 logger = logging.getLogger(__name__)
 
@@ -25,16 +25,18 @@ _SYSTEM_PROMPT = (
     "You highlight the parts of a scientific-paper passage that are most relevant to "
     "the user's query. Return 0-3 spans, each an EXACT, verbatim substring copied "
     "character-for-character from the passage (do not paraphrase, fix typos, or merge "
-    "distant sentences). Prefer the single most relevant sentence or clause. If nothing "
-    "in the passage is relevant, return an empty list."
+    "distant sentences). Prefer the single most relevant sentence or clause. If "
+    "nothing in the passage is relevant, return an empty list."
 )
 
 
 @lru_cache
-def _agent() -> Agent:
+def _agent() -> Agent[None, Highlights]:
     s = get_settings()
     # Connection-level retries via httpx's transport, not a hand-rolled loop.
-    http_client = httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(retries=3), timeout=60.0)
+    http_client = httpx.AsyncClient(
+        transport=httpx.AsyncHTTPTransport(retries=3), timeout=60.0
+    )
     provider = OpenAIProvider(
         base_url=s.llm_base_url,
         api_key=s.llm_api_key or "not-set",

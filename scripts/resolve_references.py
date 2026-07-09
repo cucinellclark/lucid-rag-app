@@ -26,6 +26,7 @@ Examples
     # Re-search every file (even ones that already have a DOI) and re-scrape:
     python scripts/resolve_references.py --search-all
 """
+
 from __future__ import annotations
 
 import argparse
@@ -35,7 +36,7 @@ import re
 import sys
 from contextlib import AsyncExitStack
 from pathlib import Path
-from typing import Optional
+from typing import Any, TextIO
 from urllib.parse import quote
 
 import httpx
@@ -72,21 +73,23 @@ USER_AGENT = "corpus-reference-resolver/1.0 (+https://github.com/; mailto:{mailt
 # Data model
 # --------------------------------------------------------------------------- #
 
+
 class Row(BaseModel):
     """One output CSV row."""
+
     hash: str = ""
     title: str = ""
     authors: str = ""
-    year: str = ""                # publication year (from Crossref)
-    metadata_source: str = ""     # crossref | document | ""  (origin of title/authors)
+    year: str = ""  # publication year (from Crossref)
+    metadata_source: str = ""  # crossref | document | ""  (origin of title/authors)
     doi: str = ""
-    doi_source: str = ""          # document | firecrawl | crossref | ""
-    doi_verified: str = ""        # verified | mismatch | unchecked | ""  (document-DOI title check vs Crossref)
+    doi_source: str = ""  # document | firecrawl | crossref | ""
+    doi_verified: str = ""  # verified | mismatch | unchecked | ""
     citation: str = ""
-    citation_source: str = ""     # crossref | document | ""
-    source_url: str = ""          # landing page used for the v2 scrape
-    v2_scraped: str = ""          # relative path if re-scraped, else ""
-    status: str = ""              # ok | no-title | not-found | error:...
+    citation_source: str = ""  # crossref | document | ""
+    source_url: str = ""  # landing page used for the v2 scrape
+    v2_scraped: str = ""  # relative path if re-scraped, else ""
+    status: str = ""  # ok | no-title | not-found | error:...
     notes: str = ""
 
     @staticmethod
@@ -102,7 +105,7 @@ class CrossrefAuthor(BaseModel):
 
 class CrossrefDate(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    date_parts: list[list[Optional[int]]] = Field(default_factory=list, alias="date-parts")
+    date_parts: list[list[int | None]] = Field(default_factory=list, alias="date-parts")
 
     @property
     def year(self) -> str:
@@ -113,6 +116,7 @@ class CrossrefDate(BaseModel):
 
 class CrossrefWork(BaseModel):
     """The subset of a Crossref work record we use to format a citation."""
+
     model_config = ConfigDict(populate_by_name=True, extra="ignore")
     title: list[str] = Field(default_factory=list)
     container_title: list[str] = Field(default_factory=list, alias="container-title")
@@ -121,10 +125,10 @@ class CrossrefWork(BaseModel):
     issue: str = ""
     page: str = ""
     doi: str = Field("", alias="DOI")
-    published_print: Optional[CrossrefDate] = Field(None, alias="published-print")
-    published_online: Optional[CrossrefDate] = Field(None, alias="published-online")
-    published: Optional[CrossrefDate] = None
-    issued: Optional[CrossrefDate] = None
+    published_print: CrossrefDate | None = Field(None, alias="published-print")
+    published_online: CrossrefDate | None = Field(None, alias="published-online")
+    published: CrossrefDate | None = None
+    issued: CrossrefDate | None = None
 
     @property
     def main_title(self) -> str:
@@ -132,7 +136,12 @@ class CrossrefWork(BaseModel):
 
     @property
     def year(self) -> str:
-        for date in (self.published_print, self.published_online, self.published, self.issued):
+        for date in (
+            self.published_print,
+            self.published_online,
+            self.published,
+            self.issued,
+        ):
             if date and date.year:
                 return date.year
         return ""
@@ -142,12 +151,14 @@ class CrossrefWork(BaseModel):
 # Settings (.env via pydantic-settings)
 # --------------------------------------------------------------------------- #
 
+
 class Settings(BaseSettings):
     """Reads FIRECRAWL_API_KEY / CROSSREF_MAILTO from the environment or a .env file.
 
     firecrawl_api_key is required (min_length=1) so a missing/empty key surfaces as
     a ValidationError rather than a downstream 401.
     """
+
     model_config = SettingsConfigDict(env_file_encoding="utf-8", extra="ignore")
     firecrawl_api_key: str = Field(min_length=1)
     crossref_mailto: str = ""
@@ -156,6 +167,7 @@ class Settings(BaseSettings):
 # --------------------------------------------------------------------------- #
 # Document parsing
 # --------------------------------------------------------------------------- #
+
 
 def looks_like_byline(line: str) -> bool:
     """Heuristic: a byline is a short-ish line of comma-separated capitalized names."""
@@ -170,12 +182,14 @@ def looks_like_byline(line: str) -> bool:
     has_cap = bool(re.search(r"[A-Z][a-z]+", line))
     return has_cap
 
+
 def strip_markup(text: str) -> str:
     """Lightly de-noise a title/byline line from Mathpix markdown."""
-    text = re.sub(r"\\\((.*?)\\\)", r"\1", text)   # inline LaTeX \( .. \)
-    text = re.sub(r"[*_`#]+", "", text)            # md emphasis / headings
+    text = re.sub(r"\\\((.*?)\\\)", r"\1", text)  # inline LaTeX \( .. \)
+    text = re.sub(r"[*_`#]+", "", text)  # md emphasis / headings
     text = re.sub(r"\s+", " ", text).strip()
     return text
+
 
 def parse_document(path: Path) -> tuple[str, str, str]:
     """Return (title, authors, inline_doi) best-effort from a .mmd file.
@@ -197,7 +211,10 @@ def parse_document(path: Path) -> tuple[str, str, str]:
         if ln.startswith("#"):
             candidate = strip_markup(ln.lstrip("#").strip())
             if candidate and candidate.lower() not in {
-                "abstract", "introduction", "summary", "highlights"
+                "abstract",
+                "introduction",
+                "summary",
+                "highlights",
             }:
                 title, title_pos = candidate, i
                 break
@@ -224,6 +241,7 @@ def parse_document(path: Path) -> tuple[str, str, str]:
     inline_doi = extract_doi(head) or extract_doi(text)
     return title, authors, inline_doi
 
+
 def first_author_surname(authors: str) -> str:
     if not authors:
         return ""
@@ -238,6 +256,7 @@ def first_author_surname(authors: str) -> str:
 # Firecrawl helpers (official firecrawl-py SDK)
 # --------------------------------------------------------------------------- #
 
+
 def result_fields(res: SearchResultWeb | Document) -> tuple[str, str, str]:
     """Normalize a Firecrawl search result to (url, title, description).
 
@@ -248,11 +267,17 @@ def result_fields(res: SearchResultWeb | Document) -> tuple[str, str, str]:
         meta = res.metadata
         if meta is None:
             return "", "", ""
-        return (meta.source_url or meta.url or "", meta.title or "", meta.description or "")
+        return (
+            meta.source_url or meta.url or "",
+            meta.title or "",
+            meta.description or "",
+        )
     return (res.url, res.title or "", res.description or "")
 
 
-def doi_from_search_results(results: list[SearchResultWeb | Document]) -> tuple[str, str]:
+def doi_from_search_results(
+    results: list[SearchResultWeb | Document],
+) -> tuple[str, str]:
     """Return (doi, source_url) mined from Firecrawl search results, or ("", url)."""
     best_url = result_fields(results[0])[0] if results else ""
     for res in results:
@@ -271,11 +296,12 @@ def doi_from_search_results(results: list[SearchResultWeb | Document]) -> tuple[
 # Crossref (citation formatting + optional DOI-by-title fallback)
 # --------------------------------------------------------------------------- #
 
-def crossref_headers(mailto: str) -> dict:
+
+def crossref_headers(mailto: str) -> dict[str, str]:
     return {"User-Agent": USER_AGENT.format(mailto=mailto or "anonymous@example.com")}
 
 
-class _CrossrefRateLimited(Exception):
+class _CrossrefRateLimitError(Exception):
     """Raised on an HTTP 429 so tenacity retries and honours any Retry-After."""
 
     def __init__(self, retry_after: float = 0.0) -> None:
@@ -298,9 +324,10 @@ def _parse_retry_after(value: str) -> float:
 def _crossref_wait(retry_state: RetryCallState) -> float:
     """Honour a 429 Retry-After when present, else exponential backoff (capped)."""
     exc = retry_state.outcome.exception() if retry_state.outcome else None
-    if isinstance(exc, _CrossrefRateLimited) and exc.retry_after > 0:
+    if isinstance(exc, _CrossrefRateLimitError) and exc.retry_after > 0:
         return min(exc.retry_after, 10.0)
-    return min(1.5 * (2 ** (retry_state.attempt_number - 1)), 10.0)
+    attempt: int = retry_state.attempt_number
+    return float(min(1.5 * (2 ** (attempt - 1)), 10.0))
 
 
 # One retry policy for every Crossref GET: 3 attempts, backing off on transient
@@ -309,7 +336,7 @@ _crossref_retry = retry(
     reraise=True,
     stop=stop_after_attempt(3),
     wait=_crossref_wait,
-    retry=retry_if_exception_type((httpx.HTTPError, _CrossrefRateLimited)),
+    retry=retry_if_exception_type((httpx.HTTPError, _CrossrefRateLimitError)),
 )
 
 
@@ -318,25 +345,34 @@ async def _crossref_get(
     http: httpx.AsyncClient,
     url: str,
     mailto: str,
-    params: Optional[dict] = None,
+    params: dict[str, Any] | None = None,
 ) -> httpx.Response:
     r = await http.get(url, params=params, headers=crossref_headers(mailto))
     if r.status_code == 429:
-        raise _CrossrefRateLimited(_parse_retry_after(r.headers.get("Retry-After", "")))
+        raise _CrossrefRateLimitError(
+            _parse_retry_after(r.headers.get("Retry-After", ""))
+        )
     return r
 
 
-async def crossref_by_doi(http: httpx.AsyncClient, doi: str, mailto: str) -> Optional[CrossrefWork]:
+async def crossref_by_doi(
+    http: httpx.AsyncClient, doi: str, mailto: str
+) -> CrossrefWork | None:
     try:
-        r = await _crossref_get(http, CROSSREF_WORK_URL.format(doi=quote(doi, safe="")), mailto)
+        r = await _crossref_get(
+            http, CROSSREF_WORK_URL.format(doi=quote(doi, safe="")), mailto
+        )
         if r.status_code != 200:
             return None
         message = r.json().get("message")
         return CrossrefWork.model_validate(message) if message else None
-    except (httpx.HTTPError, _CrossrefRateLimited, ValueError):
+    except (httpx.HTTPError, _CrossrefRateLimitError, ValueError):
         return None
 
-async def crossref_by_title(http: httpx.AsyncClient, title: str, mailto: str) -> Optional[CrossrefWork]:
+
+async def crossref_by_title(
+    http: httpx.AsyncClient, title: str, mailto: str
+) -> CrossrefWork | None:
     # Guard against pathological OCR "titles" (raw .txt with no header structure can
     # yield the entire document), which would exceed Crossref's URL length limit.
     q_title = title[:512]
@@ -351,11 +387,13 @@ async def crossref_by_title(http: httpx.AsyncClient, title: str, mailto: str) ->
             return None
         items = r.json().get("message", {}).get("items", [])
         return CrossrefWork.model_validate(items[0]) if items else None
-    except (httpx.HTTPError, _CrossrefRateLimited, ValueError):
+    except (httpx.HTTPError, _CrossrefRateLimitError, ValueError):
         return None
+
 
 def format_citation(work: CrossrefWork) -> str:
     """Build a compact reference string from a Crossref work record."""
+
     def names() -> str:
         out = []
         for a in work.author:
@@ -388,6 +426,7 @@ def format_citation(work: CrossrefWork) -> str:
         bits.append(f"https://doi.org/{work.doi}")
     return " ".join(bits).strip()
 
+
 def crossref_authors(work: CrossrefWork) -> str:
     """Full 'Given Family, Given Family, ...' author list from a Crossref record."""
     names = []
@@ -397,9 +436,11 @@ def crossref_authors(work: CrossrefWork) -> str:
             names.append(full)
     return ", ".join(names)
 
+
 def titles_match(a: str, b: str) -> bool:
     def norm(s: str) -> str:
         return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+
     na, nb = norm(a), norm(b)
     if not na or not nb:
         return False
@@ -413,8 +454,9 @@ def titles_match(a: str, b: str) -> bool:
 # Per-file processing
 # --------------------------------------------------------------------------- #
 
+
 async def firecrawl_doi_search(
-    fc: "AsyncFirecrawl",
+    fc: AsyncFirecrawl,
     title: str,
     authors: str,
     args: argparse.Namespace,
@@ -444,8 +486,8 @@ async def firecrawl_doi_search(
 
 async def process_file(
     path: Path,
-    fc: Optional[AsyncFirecrawl],
-    http: Optional[httpx.AsyncClient],
+    fc: AsyncFirecrawl | None,
+    http: httpx.AsyncClient | None,
     args: argparse.Namespace,
 ) -> Row:
     h = path.stem
@@ -496,7 +538,9 @@ async def process_file(
     #    We compare the DOI's Crossref title against the document's OCR title. On a
     #    mismatch we treat the inline DOI as suspect and, if Firecrawl is available,
     #    search for the correct DOI -- adopting it only if IT verifies.
-    doc_title = title  # OCR/document title, captured before Crossref overwrites row.title
+    doc_title = (
+        title  # OCR/document title, captured before Crossref overwrites row.title
+    )
     if http is not None and row.doi and not args.no_crossref:
         work = await crossref_by_doi(http, row.doi, args.mailto)
 
@@ -509,14 +553,20 @@ async def process_file(
                 row.notes = (row.notes + " inline-doi-title-mismatch").strip()
                 # Try to recover the correct DOI via Firecrawl search.
                 if fc is not None:
-                    s_doi, s_url, err = await firecrawl_doi_search(fc, doc_title, authors, args)
+                    s_doi, s_url, err = await firecrawl_doi_search(
+                        fc, doc_title, authors, args
+                    )
                     if err:
-                        row.notes = (row.notes + f" firecrawl-search-error:{err}").strip()
+                        row.notes = (
+                            row.notes + f" firecrawl-search-error:{err}"
+                        ).strip()
                     if s_doi and s_doi.lower() != row.doi.lower():
                         s_work = await crossref_by_doi(http, s_doi, args.mailto)
                         # Adopt the replacement only if IT verifies against the title.
                         if s_work and titles_match(doc_title, s_work.main_title):
-                            row.notes = (row.notes + f" replaced-inline-doi:{work.doi}").strip()
+                            row.notes = (
+                                row.notes + f" replaced-inline-doi:{work.doi}"
+                            ).strip()
                             row.doi, row.doi_source = s_doi, "firecrawl"
                             row.doi_verified = "verified"
                             work = s_work
@@ -582,6 +632,7 @@ async def process_file(
 # CSV output (incremental / resumable)
 # --------------------------------------------------------------------------- #
 
+
 def load_done_hashes(csv_path: Path) -> set[str]:
     if not csv_path.exists():
         return set()
@@ -592,7 +643,8 @@ def load_done_hashes(csv_path: Path) -> set[str]:
                 done.add(r["hash"])
     return done
 
-def open_csv_writer(csv_path: Path):
+
+def open_csv_writer(csv_path: Path) -> tuple[TextIO, csv.DictWriter[str]]:
     exists = csv_path.exists()
     f = csv_path.open("a", newline="", encoding="utf-8")
     writer = csv.DictWriter(f, fieldnames=Row.field_names())
@@ -606,56 +658,111 @@ def open_csv_writer(csv_path: Path):
 # CLI
 # --------------------------------------------------------------------------- #
 
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--input-dir", type=Path, default=DEFAULT_INPUT,
-                   help=f"Directory of .mmd files (default: {DEFAULT_INPUT})")
-    p.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT,
-                   help=f"Directory for re-scraped markdown (default: {DEFAULT_OUTPUT})")
-    p.add_argument("--csv", type=Path, default=DEFAULT_CSV,
-                   help=f"Output CSV path (default: {DEFAULT_CSV})")
-    p.add_argument("--env", type=Path, default=DEFAULT_ENV,
-                   help=f".env file with FIRECRAWL_API_KEY (default: {DEFAULT_ENV})")
-    p.add_argument("--top-n", type=int, default=None,
-                   help="Process only the first N files (for testing).")
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    p.add_argument(
+        "--input-dir",
+        type=Path,
+        default=DEFAULT_INPUT,
+        help=f"Directory of .mmd files (default: {DEFAULT_INPUT})",
+    )
+    p.add_argument(
+        "--output-dir",
+        type=Path,
+        default=DEFAULT_OUTPUT,
+        help=f"Directory for re-scraped markdown (default: {DEFAULT_OUTPUT})",
+    )
+    p.add_argument(
+        "--csv",
+        type=Path,
+        default=DEFAULT_CSV,
+        help=f"Output CSV path (default: {DEFAULT_CSV})",
+    )
+    p.add_argument(
+        "--env",
+        type=Path,
+        default=DEFAULT_ENV,
+        help=f".env file with FIRECRAWL_API_KEY (default: {DEFAULT_ENV})",
+    )
+    p.add_argument(
+        "--top-n",
+        type=int,
+        default=None,
+        help="Process only the first N files (for testing).",
+    )
     p.add_argument("--glob", default="*.mmd", help="Filename glob (default: *.mmd)")
-    p.add_argument("--search-all", action="store_true",
-                   help="Firecrawl-search every file, even those with an inline DOI.")
-    p.add_argument("--search-limit", type=int, default=5,
-                   help="Firecrawl search results per query (default: 5).")
-    p.add_argument("--no-rescrape", action="store_true",
-                   help="Skip the all_markdown_v2 re-scrape.")
-    p.add_argument("--no-crossref", action="store_true",
-                   help="Do not format citations via Crossref.")
-    p.add_argument("--crossref-fallback", dest="crossref_fallback", action="store_true", default=True,
-                   help="Use Crossref title search to find a DOI when Firecrawl fails (default: on).")
-    p.add_argument("--no-crossref-fallback", dest="crossref_fallback", action="store_false",
-                   help="Disable the Crossref DOI-by-title fallback.")
-    p.add_argument("--mailto", default=None,
-                   help="Contact email for the Crossref polite pool (overrides CROSSREF_MAILTO from .env).")
-    p.add_argument("--concurrency", type=int, default=8,
-                   help="Max files processed concurrently (default: 8).")
-    p.add_argument("--resume", action="store_true",
-                   help="Skip hashes already present in the output CSV.")
-    p.add_argument("--offline", action="store_true",
-                   help="Parse documents only; no Firecrawl/Crossref network calls.")
+    p.add_argument(
+        "--search-all",
+        action="store_true",
+        help="Firecrawl-search every file, even those with an inline DOI.",
+    )
+    p.add_argument(
+        "--search-limit",
+        type=int,
+        default=5,
+        help="Firecrawl search results per query (default: 5).",
+    )
+    p.add_argument(
+        "--no-rescrape", action="store_true", help="Skip the all_markdown_v2 re-scrape."
+    )
+    p.add_argument(
+        "--no-crossref",
+        action="store_true",
+        help="Do not format citations via Crossref.",
+    )
+    p.add_argument(
+        "--crossref-fallback",
+        dest="crossref_fallback",
+        action="store_true",
+        default=True,
+        help="Use Crossref title search for a DOI when Firecrawl fails (default: on).",
+    )
+    p.add_argument(
+        "--no-crossref-fallback",
+        dest="crossref_fallback",
+        action="store_false",
+        help="Disable the Crossref DOI-by-title fallback.",
+    )
+    p.add_argument(
+        "--mailto",
+        default=None,
+        help="Contact email for the Crossref polite pool (overrides CROSSREF_MAILTO).",
+    )
+    p.add_argument(
+        "--concurrency",
+        type=int,
+        default=8,
+        help="Max files processed concurrently (default: 8).",
+    )
+    p.add_argument(
+        "--resume",
+        action="store_true",
+        help="Skip hashes already present in the output CSV.",
+    )
+    p.add_argument(
+        "--offline",
+        action="store_true",
+        help="Parse documents only; no Firecrawl/Crossref network calls.",
+    )
     return p.parse_args(argv)
 
 
 async def process_all(
     files: list[Path],
-    fc: Optional[AsyncFirecrawl],
-    http: Optional[httpx.AsyncClient],
+    fc: AsyncFirecrawl | None,
+    http: httpx.AsyncClient | None,
     args: argparse.Namespace,
-    writer: csv.DictWriter,
-    f_out,
+    writer: csv.DictWriter[str],
+    f_out: TextIO,
     total: int,
 ) -> dict[str, int]:
     """Run process_file over all files with bounded concurrency, writing each row
     to the CSV as it completes (out of order)."""
     counts: dict[str, int] = {"ok": 0, "not-found": 0, "no-title": 0, "error": 0}
     sem = asyncio.Semaphore(args.concurrency)
-    completed = 0
 
     async def worker(path: Path) -> Row:
         async with sem:
@@ -665,15 +772,16 @@ async def process_all(
                 return Row(hash=path.stem, status=f"error:{exc}")
 
     tasks = [asyncio.create_task(worker(p)) for p in files]
-    for coro in asyncio.as_completed(tasks):
+    for completed, coro in enumerate(asyncio.as_completed(tasks), start=1):
         row = await coro
         writer.writerow(row.model_dump())
         f_out.flush()
-        completed += 1
         key = "error" if row.status.startswith("error") else row.status
         counts[key] = counts.get(key, 0) + 1
-        print(f"[{completed}/{total}] {row.hash[:10]} {row.status:>10} "
-              f"doi={row.doi or '-'} :: {row.title[:60]}")
+        print(
+            f"[{completed}/{total}] {row.hash[:10]} {row.status:>10} "
+            f"doi={row.doi or '-'} :: {row.title[:60]}"
+        )
     return counts
 
 
@@ -683,10 +791,10 @@ async def run(args: argparse.Namespace) -> int:
         return 2
 
     # Offline mode makes no network calls, so it needs neither the API key nor mailto.
-    fc: Optional[AsyncFirecrawl] = None
+    fc: AsyncFirecrawl | None = None
     if not args.offline:
         # _env_file is a runtime kwarg; fields are populated from env/.env, not args.
-        settings = Settings(_env_file=args.env if args.env.exists() else None)  # type: ignore[call-arg]
+        settings = Settings(_env_file=args.env if args.env.exists() else None)
         if args.mailto is None:
             args.mailto = settings.crossref_mailto
         fc = AsyncFirecrawl(api_key=settings.firecrawl_api_key)
@@ -703,15 +811,17 @@ async def run(args: argparse.Namespace) -> int:
         files = [f for f in files if f.stem not in done]
 
     total = len(files)
-    print(f"Processing {total} file(s) from {args.input_dir} "
-          f"(concurrency={args.concurrency})")
+    print(
+        f"Processing {total} file(s) from {args.input_dir} "
+        f"(concurrency={args.concurrency})"
+    )
     if args.offline:
         print("Running OFFLINE: parse-only, no network calls.")
 
     f_out, writer = open_csv_writer(args.csv)
     try:
         async with AsyncExitStack() as stack:
-            http: Optional[httpx.AsyncClient] = None
+            http: httpx.AsyncClient | None = None
             if not args.offline:
                 http = await stack.enter_async_context(httpx.AsyncClient(timeout=30.0))
             counts = await process_all(files, fc, http, args, writer, f_out, total)
