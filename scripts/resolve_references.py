@@ -75,6 +75,7 @@ class Row(BaseModel):
     metadata_source: str = ""     # crossref | document | ""  (origin of title/authors)
     doi: str = ""
     doi_source: str = ""          # document | firecrawl | crossref | ""
+    doi_verified: str = ""        # verified | mismatch | unchecked | ""  (document-DOI title check vs Crossref)
     citation: str = ""
     citation_source: str = ""     # crossref | document | ""
     source_url: str = ""          # landing page used for the v2 scrape
@@ -268,23 +269,35 @@ def crossref_headers(mailto: str) -> dict:
     return {"User-Agent": USER_AGENT.format(mailto=mailto or "anonymous@example.com")}
 
 async def crossref_by_doi(http: httpx.AsyncClient, doi: str, mailto: str) -> Optional[CrossrefWork]:
-    try:
-        r = await http.get(
-            CROSSREF_WORK_URL.format(doi=quote(doi, safe="")),
-            headers=crossref_headers(mailto),
-        )
-        if r.status_code != 200:
-            return None
-        message = r.json().get("message")
-        return CrossrefWork.model_validate(message) if message else None
-    except (httpx.HTTPError, ValueError):
-        return None
+    for attempt in range(3):
+        try:
+            r = await http.get(
+                CROSSREF_WORK_URL.format(doi=quote(doi, safe="")),
+                headers=crossref_headers(mailto),
+            )
+            if r.status_code == 429:
+                # Respect Crossref rate limiting rather than silently failing to verify.
+                wait = float(r.headers.get("Retry-After", "") or 0) or (1.5 * (attempt + 1))
+                await asyncio.sleep(min(wait, 10))
+                continue
+            if r.status_code != 200:
+                return None
+            message = r.json().get("message")
+            return CrossrefWork.model_validate(message) if message else None
+        except (httpx.HTTPError, ValueError):
+            if attempt == 2:
+                return None
+            await asyncio.sleep(1.0 * (attempt + 1))
+    return None
 
 async def crossref_by_title(http: httpx.AsyncClient, title: str, mailto: str) -> Optional[CrossrefWork]:
+    # Guard against pathological OCR "titles" (raw .txt with no header structure can
+    # yield the entire document), which would exceed Crossref's URL length limit.
+    q_title = title[:512]
     try:
         r = await http.get(
             CROSSREF_QUERY_URL,
-            params={"query.bibliographic": title, "rows": 3},
+            params={"query.bibliographic": q_title, "rows": 3},
             headers=crossref_headers(mailto),
         )
         if r.status_code != 200:
@@ -353,6 +366,35 @@ def titles_match(a: str, b: str) -> bool:
 # Per-file processing
 # --------------------------------------------------------------------------- #
 
+async def firecrawl_doi_search(
+    fc: "AsyncFirecrawl",
+    title: str,
+    authors: str,
+    args: argparse.Namespace,
+) -> tuple[str, str, str]:
+    """Run one Firecrawl search for a paper's DOI.
+
+    Returns (doi, source_url, error). Any exception is captured into `error`
+    rather than raised so a single bad query never kills the run.
+    """
+    query_bits = [title]
+    surname = first_author_surname(authors)
+    if surname:
+        query_bits.append(surname)
+    query = " ".join(query_bits)
+    # Guard against pathological OCR "titles" (raw .txt with no header structure can
+    # yield the entire document as the title), which would blow up the search URL.
+    if len(query) > 512:
+        query = query[:512]
+    try:
+        data = await fc.search(query, limit=args.search_limit)
+        results = getattr(data, "web", None) or []
+        doi, src_url = doi_from_search_results(results)
+        return doi or "", src_url or "", ""
+    except Exception as exc:  # noqa: BLE001 - SDK raises its own error types
+        return "", "", str(exc)
+
+
 async def process_file(
     path: Path,
     fc: Optional[AsyncFirecrawl],
@@ -385,21 +427,13 @@ async def process_file(
 
     # 2. Firecrawl search when DOI missing (or when forced with --search-all).
     if fc is not None and (args.search_all or not row.doi):
-        query_bits = [title]
-        surname = first_author_surname(authors)
-        if surname:
-            query_bits.append(surname)
-        query = " ".join(query_bits)
-        try:
-            data = await fc.search(query, limit=args.search_limit)
-            results = getattr(data, "web", None) or []
-            doi, src_url = doi_from_search_results(results)
-            if src_url and not row.source_url:
-                row.source_url = src_url
-            if doi and not row.doi:
-                row.doi, row.doi_source = doi, "firecrawl"
-        except Exception as exc:  # noqa: BLE001 - SDK raises its own error types
-            row.notes = (row.notes + f" firecrawl-search-error:{exc}").strip()
+        doi, src_url, err = await firecrawl_doi_search(fc, title, authors, args)
+        if src_url and not row.source_url:
+            row.source_url = src_url
+        if doi and not row.doi:
+            row.doi, row.doi_source = doi, "firecrawl"
+        if err:
+            row.notes = (row.notes + f" firecrawl-search-error:{err}").strip()
 
     # 3. Crossref-by-title fallback for a DOI (optional).
     if http is not None and not row.doi and args.crossref_fallback:
@@ -409,8 +443,42 @@ async def process_file(
 
     # 4. Pull authoritative metadata + citation from the DOI via Crossref. Crossref's
     #    clean title/authors override the noisy OCR parse whenever available.
+    #
+    #    Verification: an inline (document-sourced) DOI is just "the first DOI in the
+    #    first 20k chars" -- usually the paper's own, but occasionally a cited work's.
+    #    We compare the DOI's Crossref title against the document's OCR title. On a
+    #    mismatch we treat the inline DOI as suspect and, if Firecrawl is available,
+    #    search for the correct DOI -- adopting it only if IT verifies.
+    doc_title = title  # OCR/document title, captured before Crossref overwrites row.title
     if http is not None and row.doi and not args.no_crossref:
         work = await crossref_by_doi(http, row.doi, args.mailto)
+
+        # Verify a document-sourced DOI before trusting it.
+        if work and row.doi_source == "document":
+            if titles_match(doc_title, work.main_title):
+                row.doi_verified = "verified"
+            else:
+                row.doi_verified = "mismatch"
+                row.notes = (row.notes + " inline-doi-title-mismatch").strip()
+                # Try to recover the correct DOI via Firecrawl search.
+                if fc is not None:
+                    s_doi, s_url, err = await firecrawl_doi_search(fc, doc_title, authors, args)
+                    if err:
+                        row.notes = (row.notes + f" firecrawl-search-error:{err}").strip()
+                    if s_doi and s_doi.lower() != row.doi.lower():
+                        s_work = await crossref_by_doi(http, s_doi, args.mailto)
+                        if s_work and titles_match(doc_title, s_work.main_title):
+                            # Verified replacement found.
+                            row.doi, row.doi_source = s_doi, "firecrawl"
+                            row.doi_verified = "verified"
+                            row.notes = (row.notes + f" replaced-inline-doi:{work.doi}").strip()
+                            work = s_work
+                            if s_url:
+                                row.source_url = s_url
+        elif work and row.doi_source in ("firecrawl", "crossref"):
+            # These paths already gate on a title match, so mark them verified.
+            row.doi_verified = "verified"
+
         if work:
             row.citation = format_citation(work)
             row.citation_source = "crossref"
@@ -424,6 +492,9 @@ async def process_file(
                 row.metadata_source = "crossref"
             if not row.source_url:
                 row.source_url = f"https://doi.org/{row.doi}"
+        elif row.doi_source == "document":
+            # Could not fetch Crossref metadata to confirm/deny the inline DOI.
+            row.doi_verified = "unchecked"
 
     # Fall back to a doi.org URL for the scrape target if we have a DOI.
     if row.doi and not row.source_url:

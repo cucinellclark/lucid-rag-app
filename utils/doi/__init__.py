@@ -24,8 +24,15 @@ DOI_ASSET_SUFFIX_RE = re.compile(r"\.[gtse]\d{2,}$", re.IGNORECASE)
 def clean_doi(raw: str) -> str:
     """Trim trailing OCR/URL artifacts and asset suffixes off a captured DOI."""
     doi = raw.strip().rstrip(DOI_TRAILING)
+    # Cut at the first URL query/fragment or parenthesised OCR artifact. PDF landing
+    # pages often glue `&domain=pdf&date=...` or a `(0123456789().,-vol...)` counter
+    # string onto the DOI; neither is part of the identifier.
+    doi = re.split(r"[?&#]", doi, maxsplit=1)[0]
+    doi = re.split(r"\((?:0123456789|\d{6,})", doi, maxsplit=1)[0]
+    # OCR sometimes glues the literal word "doi" onto the end (e.g. ...A3158doi).
+    doi = re.sub(r"doi$", "", doi, flags=re.IGNORECASE)
+    doi = doi.rstrip(DOI_TRAILING)
     doi = DOI_ASSET_SUFFIX_RE.sub("", doi)
-    # OCR sometimes glues a following word; keep it conservative and drop obvious tails.
     return doi
 
 
