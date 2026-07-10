@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, Request
@@ -30,7 +31,22 @@ if TYPE_CHECKING:
 setup_logging(get_settings().log_level)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Corpus RAG Search")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Corpus size doesn't change between requests, so scan LanceDB once at startup
+    # and cache it on app.state instead of re-scanning on every /api/stats call. A
+    # failed scan (e.g. missing table) is logged and cached as None; the route falls
+    # back to a live scan so the same HTTP 500 semantics still surface per request.
+    try:
+        app.state.corpus_stats = await asyncio.to_thread(corpus_stats)
+    except Exception:  # noqa: BLE001 - don't block startup; the route will retry + surface it
+        logger.exception("Startup corpus_stats scan failed; will retry per request")
+        app.state.corpus_stats = None
+    yield
+
+
+app = FastAPI(title="Corpus RAG Search", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -96,10 +112,15 @@ async def health() -> dict[str, str]:
 
 
 @app.get("/api/stats")
-async def stats() -> dict[str, int]:
-    # Blocking LanceDB scan; run off the event loop like the search path. A missing
-    # table propagates as an HTTP 500, same as retrieval.
-    return await asyncio.to_thread(corpus_stats)
+async def stats(request: Request) -> dict[str, int]:
+    # Return the value cached at startup. If the startup scan failed (cached as None),
+    # retry the blocking scan off the event loop; a missing table then propagates as an
+    # HTTP 500, same as retrieval.
+    cached: dict[str, int] | None = request.app.state.corpus_stats
+    if cached is None:
+        cached = await asyncio.to_thread(corpus_stats)
+        request.app.state.corpus_stats = cached
+    return cached
 
 
 @app.post("/api/search")
