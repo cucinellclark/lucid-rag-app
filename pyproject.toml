@@ -15,12 +15,6 @@ dependencies = [
 web = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
-    "openai>=1.55",
-    "pydantic-ai-slim[openai]>=0.0.14",
-    "lancedb>=0.15",
-    "tiktoken>=0.8",
-    "numpy>=2",
-    "tqdm>=4.67",
 ]
 dev = [
     "pytest>=8",
@@ -61,7 +55,7 @@ ignore_errors = true
 
 # Third-party packages that ship no type information (no py.typed / stubs).
 [[tool.mypy.overrides]]
-module = ["firecrawl.*", "lancedb.*", "tqdm.*"]
+module = ["firecrawl.*"]
 ignore_missing_imports = true
 
 [tool.ruff]

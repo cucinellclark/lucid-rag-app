@@ -1,0 +1,364 @@
+{
+  "categories": [
+    {
+      "id": "scientific-papers",
+      "name": "Scientific Papers",
+      "description": "Radiation biology research papers",
+      "documents": [
+        {
+          "id": "83",
+          "title": "Threshold Dependent Gene Expression hTERT RPE1 Chronic Low Dose Rate Gamma",
+          "filename": "83_Threshold-Dependent-GeneExpr-hTERT-RPE1-ChronicLowDoseRate-gamma.html",
+          "path": "/static/html/83_Threshold-Dependent-GeneExpr-hTERT-RPE1-ChronicLowDoseRate-gamma.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "84",
+          "title": "Mechanistic Responses Low Dose IR Under 0.2Gy",
+          "filename": "84_Mechanistic-Responses-LowDose-IR-under-0.2Gy.html",
+          "path": "/static/html/84_Mechanistic-Responses-LowDose-IR-under-0.2Gy.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "85",
+          "title": "Gene Expression Responses IR Open Questions Low Med High",
+          "filename": "85_GeneExpr-Responses-IR-OpenQuestions-Low-Med-High.html",
+          "path": "/static/html/85_GeneExpr-Responses-IR-OpenQuestions-Low-Med-High.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "86",
+          "title": "Sequencing Biomarkers Low Dose Radiation Review",
+          "filename": "86_Sequencing-Biomarkers-LowDose-Radiation-Review.html",
+          "path": "/static/html/86_Sequencing-Biomarkers-LowDose-Radiation-Review.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "87",
+          "title": "Biphasic Transcriptional Blood Leukocytes Chronic Low Dose Rate Gamma",
+          "filename": "87_Biphasic-Transcriptional-Blood-Leukocytes-ChronicLowDoseRate-Gamma.html",
+          "path": "/static/html/87_Biphasic-Transcriptional-Blood-Leukocytes-ChronicLowDoseRate-Gamma.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "88",
+          "title": "Biological Implications Rad Dose Low Med High",
+          "filename": "88_Biological-Implications-RadDose-Low-Med-High.html",
+          "path": "/static/html/88_Biological-Implications-RadDose-Low-Med-High.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "89",
+          "title": "Novel Mechanistic Insights Rad Bio 2019-2024",
+          "filename": "89_Novel-Mechanistic-Insights-RadBio-2019-2024.html",
+          "path": "/static/html/89_Novel-Mechanistic-Insights-RadBio-2019-2024.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "90",
+          "title": "Updated Rad Quality Factors Biological Endpoints Synthesis 2014-2024",
+          "filename": "90_Updated-RadQualityFactors-BiologicalEndpoints-Synthesis-2014-2024.html",
+          "path": "/static/html/90_Updated-RadQualityFactors-BiologicalEndpoints-Synthesis-2014-2024.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "95",
+          "title": "DSB Low Dose",
+          "filename": "95_DSB-low-dose.pdf",
+          "path": "/static/html/95_DSB-low-dose.pdf",
+          "type": "pdf",
+          "downloadable": true
+        },
+        {
+          "id": "96",
+          "title": "SSB DSB Cell Mutation Accumulation",
+          "filename": "96_SSB-DSB-Cell-Mutation-Accumulation.pdf",
+          "path": "/static/html/96_SSB-DSB-Cell-Mutation-Accumulation.pdf",
+          "type": "pdf",
+          "downloadable": true
+        },
+        {
+          "id": "97",
+          "title": "Radiation Synthesis RBE 2014-2024",
+          "filename": "97_radiation-synthesis-RBE-2014-2024.pdf",
+          "path": "/static/html/97_radiation-synthesis-RBE-2014-2024.pdf",
+          "type": "pdf",
+          "downloadable": true
+        },
+        {
+          "id": "100",
+          "title": "Cell Type Comparison Methods (Draft)",
+          "filename": "100_Cell-Type-Comparison-Methods-draft.pdf",
+          "path": "/static/html/100_Cell-Type-Comparison-Methods-draft.pdf",
+          "type": "pdf",
+          "downloadable": true
+        },
+        {
+          "id": "101",
+          "title": "Rad Bio Biological Meaning",
+          "filename": "101_Rad-Bio-Biological-meaning.pdf",
+          "path": "/static/html/101_Rad-Bio-Biological-meaning.pdf",
+          "type": "pdf",
+          "downloadable": true
+        },
+        {
+          "id": "103",
+          "title": "RadBio Expression",
+          "filename": "103_radbio-expression.pdf",
+          "path": "/static/html/103_radbio-expression.pdf",
+          "type": "pdf",
+          "downloadable": true
+        }
+      ]
+    },
+    {
+      "id": "program-reports",
+      "name": "Program Reports",
+      "description": "LUCID program status and campaign reports",
+      "documents": [
+        {
+          "id": "91",
+          "title": "LUCID Task2 AI Hypothesis Generation Deliverable Summary",
+          "filename": "91_LUCID-Task2-AI-Hypothesis-Generation-Deliverable-Summary.html",
+          "path": "/static/html/91_LUCID-Task2-AI-Hypothesis-Generation-Deliverable-Summary.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "92-campaign",
+          "title": "LUCID 100 Replication Campaign",
+          "filename": "92_LUCID-100-Replication-Campaign__LUCID_100_REPLICATION_CAMPAIGN.html",
+          "path": "/static/html/92_LUCID-100-Replication-Campaign__LUCID_100_REPLICATION_CAMPAIGN.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "92-summary",
+          "title": "LUCID Master Report Summary",
+          "filename": "92_LUCID-100-Replication-Campaign__LUCID_MASTER_REPORT_SUMMARY.html",
+          "path": "/static/html/92_LUCID-100-Replication-Campaign__LUCID_MASTER_REPORT_SUMMARY.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "92-solid",
+          "title": "LUCID100 Campaign SOLID",
+          "filename": "92_LUCID-100-Replication-Campaign__LUCID100_CAMPAIGN_SOLID.html",
+          "path": "/static/html/92_LUCID-100-Replication-Campaign__LUCID100_CAMPAIGN_SOLID.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "92-solid-helper",
+          "title": "LUCID100 Campaign SOLID Helper Copy",
+          "filename": "92_LUCID-100-Replication-Campaign__LUCID100_CAMPAIGN_SOLID_helper-copy.html",
+          "path": "/static/html/92_LUCID-100-Replication-Campaign__LUCID100_CAMPAIGN_SOLID_helper-copy.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "92-qa",
+          "title": "LUCID100 QA Report",
+          "filename": "92_LUCID-100-Replication-Campaign__LUCID100_QA_REPORT.html",
+          "path": "/static/html/92_LUCID-100-Replication-Campaign__LUCID100_QA_REPORT.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "93",
+          "title": "LUCID Program Status Report March 2026",
+          "filename": "93_LUCID-Program-Status-Report-March-2026.html",
+          "path": "/static/html/93_LUCID-Program-Status-Report-March-2026.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "94-working",
+          "title": "LUCID July 2025 Working",
+          "filename": "94_LUCID-July-2025-Working.html",
+          "path": "/static/html/94_LUCID-July-2025-Working.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "94-review",
+          "title": "LUCID Program Review July 2025 RICK UPDATE",
+          "filename": "94_LUCID-Program-Review-July-2025-RICK-UPDATE.html",
+          "path": "/static/html/94_LUCID-Program-Review-July-2025-RICK-UPDATE.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "94-update",
+          "title": "LUCID Program Update July 2025",
+          "filename": "94_LUCID-Program-Update-July-2025.html",
+          "path": "/static/html/94_LUCID-Program-Update-July-2025.html",
+          "type": "html",
+          "downloadable": true
+        },
+        {
+          "id": "102",
+          "title": "T2 Summary for LUCID Report",
+          "filename": "102_T2-summary-for-LUCID-report.pdf",
+          "path": "/static/html/102_T2-summary-for-LUCID-report.pdf",
+          "type": "pdf",
+          "downloadable": true
+        },
+        {
+          "id": "113-v2",
+          "title": "LUCID O1 Mutational Signature V2",
+          "filename": "113_LUCID-o1-mutational-signature-v2.pdf",
+          "path": "/static/html/113_LUCID-o1-mutational-signature-v2.pdf",
+          "type": "pdf",
+          "downloadable": true
+        },
+        {
+          "id": "113-v3",
+          "title": "LUCID O1 Mutational Signature V3",
+          "filename": "113_LUCID-o1-mutational-signature-v3.pdf",
+          "path": "/static/html/113_LUCID-o1-mutational-signature-v3.pdf",
+          "type": "pdf",
+          "downloadable": true
+        },
+        {
+          "id": "113-v4",
+          "title": "LUCID O1 Mutational Signature V4",
+          "filename": "113_LUCID-o1-mutational-signature-v4.pdf",
+          "path": "/static/html/113_LUCID-o1-mutational-signature-v4.pdf",
+          "type": "pdf",
+          "downloadable": true
+        },
+        {
+          "id": "113-v5",
+          "title": "LUCID O1 Mutational Signature V5",
+          "filename": "113_LUCID-o1-mutational-signature-v5.pdf",
+          "path": "/static/html/113_LUCID-o1-mutational-signature-v5.pdf",
+          "type": "pdf",
+          "downloadable": true
+        },
+        {
+          "id": "114",
+          "title": "RBE for Gayle OpenAI DeepResearch 2025-02-04",
+          "filename": "114_RBE-for-Gayle-OpenAI-DeepResearch-2025-02-04.pdf",
+          "path": "/static/html/114_RBE-for-Gayle-OpenAI-DeepResearch-2025-02-04.pdf",
+          "type": "pdf",
+          "downloadable": true
+        }
+      ]
+    },
+    {
+      "id": "open-problems",
+      "name": "Open Problems",
+      "description": "LUCID open problems documentation",
+      "documents": [
+        {
+          "id": "kukla-10",
+          "title": "KUKLA 10 Open Problems V2 Independent",
+          "filename": "KUKLA-10-Open-Problems-V2-Independent.pdf",
+          "path": "/static/open_problems/html/KUKLA-10-Open-Problems-V2-Independent.html",
+          "originalPath": "/static/open_problems/KUKLA-10-Open-Problems-V2-Independent.pdf",
+          "type": "pdf",
+          "downloadable": true
+        },
+        {
+          "id": "p01-one-pager",
+          "title": "LUCID P01 One Pager",
+          "filename": "lucid-p01-one-pager.docx",
+          "path": "/static/open_problems/html/lucid-p01-one-pager.html",
+          "originalPath": "/static/open_problems/lucid-p01-one-pager.docx",
+          "type": "docx",
+          "downloadable": true
+        },
+        {
+          "id": "p01-tutorial",
+          "title": "LUCID P01 Tutorial",
+          "filename": "lucid-p01-tutorial.docx",
+          "path": "/static/open_problems/html/lucid-p01-tutorial.html",
+          "originalPath": "/static/open_problems/lucid-p01-tutorial.docx",
+          "type": "docx",
+          "downloadable": true
+        },
+        {
+          "id": "p02-tutorial",
+          "title": "LUCID P02 Tutorial",
+          "filename": "lucid-p02-tutorial.docx",
+          "path": "/static/open_problems/html/lucid-p02-tutorial.html",
+          "originalPath": "/static/open_problems/lucid-p02-tutorial.docx",
+          "type": "docx",
+          "downloadable": true
+        },
+        {
+          "id": "p03-one-pager",
+          "title": "LUCID P03 One Pager",
+          "filename": "lucid-p03-one-pager.docx",
+          "path": "/static/open_problems/html/lucid-p03-one-pager.html",
+          "originalPath": "/static/open_problems/lucid-p03-one-pager.docx",
+          "type": "docx",
+          "downloadable": true
+        },
+        {
+          "id": "p03-tutorial",
+          "title": "LUCID P03 Tutorial",
+          "filename": "lucid-p03-tutorial.docx",
+          "path": "/static/open_problems/html/lucid-p03-tutorial.html",
+          "originalPath": "/static/open_problems/lucid-p03-tutorial.docx",
+          "type": "docx",
+          "downloadable": true
+        },
+        {
+          "id": "p04-tutorial",
+          "title": "LUCID P04 Tutorial",
+          "filename": "lucid-p04-tutorial.docx",
+          "path": "/static/open_problems/html/lucid-p04-tutorial.html",
+          "originalPath": "/static/open_problems/lucid-p04-tutorial.docx",
+          "type": "docx",
+          "downloadable": true
+        },
+        {
+          "id": "p05-one-pager",
+          "title": "LUCID P05 One Pager",
+          "filename": "lucid-p05-one-pager.docx",
+          "path": "/static/open_problems/html/lucid-p05-one-pager.html",
+          "originalPath": "/static/open_problems/lucid-p05-one-pager.docx",
+          "type": "docx",
+          "downloadable": true
+        },
+        {
+          "id": "p05-tutorial",
+          "title": "LUCID P05 Tutorial",
+          "filename": "lucid-p05-tutorial.docx",
+          "path": "/static/open_problems/html/lucid-p05-tutorial.html",
+          "originalPath": "/static/open_problems/lucid-p05-tutorial.docx",
+          "type": "docx",
+          "downloadable": true
+        },
+        {
+          "id": "p06-tutorial",
+          "title": "LUCID P06 Tutorial",
+          "filename": "lucid-p06-tutorial.docx",
+          "path": "/static/open_problems/html/lucid-p06-tutorial.html",
+          "originalPath": "/static/open_problems/lucid-p06-tutorial.docx",
+          "type": "docx",
+          "downloadable": true
+        },
+        {
+          "id": "p07-one-pager",
+          "title": "LUCID P07 One Pager",
+          "filename": "lucid-p07-one-pager.docx",
+          "path": "/static/open_problems/html/lucid-p07-one-pager.html",
+          "originalPath": "/static/open_problems/lucid-p07-one-pager.docx",
+          "type": "docx",
+          "downloadable": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,133 +1,195 @@
-// Client for the backend's Server-Sent-Events search stream.
-// We POST a query and receive `hit` events (result cards) followed by
-// `highlight` events (passage offsets) as the highlighting agent finishes each.
-
-export interface ChunkHit {
-  id: string // unique chunk id, e.g. "<hash>:<chunk_index>"
-  chunk_index: number
-  text: string
-  score: number
-}
-
-export interface PaperHit {
-  hash: string
-  title: string
-  authors: string
-  year: string
-  doi: string
-  doi_url: string
-  citation: string
-  score: number // the paper's best passage score
-  chunks: ChunkHit[]
-}
+const RAG_API_KEY = 'lucid_4379bfe4a284622d7bb73002801c1cc5972d1cc3'
+const LLM_MODEL = 'RedHatAI/Llama-4-Scout-17B-16E-Instruct-FP8-dynamic'
 
 export interface HighlightSpan {
   start: number
   end: number
 }
 
-export interface CorpusStats {
-  papers: number
-  chunks: number
-}
-
-// Corpus size for the header. Returns null if the backend is unreachable or the
-// table isn't ready (500) — the UI simply renders nothing in that case.
-export async function fetchStats(signal?: AbortSignal): Promise<CorpusStats | null> {
-  try {
-    const res = await fetch('/api/stats', { signal })
-    if (!res.ok) return null
-    return (await res.json()) as CorpusStats
-  } catch {
-    return null
+export interface Source {
+  doc_id: string
+  chunk_id: string
+  content: string
+  score: number
+  metadata: {
+    title?: string
+    authors?: string
+    year?: string
+    doi?: string
+    doi_url?: string
+    citation?: string
+    chunk_index?: number
+    [key: string]: unknown
   }
 }
 
-export interface SearchHandlers {
-  onHit: (hit: PaperHit) => void
-  onHighlight: (chunkId: string, spans: HighlightSpan[]) => void
-  onDone: (count: number) => void
-  onError: (message: string) => void
-  signal?: AbortSignal
+export interface StoreCount {
+  backend: string
+  available: boolean
+  count: number | null
 }
 
-function parseEvent(block: string): { event: string; data: unknown } | null {
-  let event = 'message'
-  const dataLines: string[] = []
-  for (const line of block.split('\n')) {
-    if (line.startsWith('event:')) event = line.slice(6).trim()
-    else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
-  }
-  if (dataLines.length === 0) return null
-  try {
-    return { event, data: JSON.parse(dataLines.join('\n')) }
-  } catch {
-    return null
-  }
+export interface StoreStats {
+  tenants: string[]
+  vector: StoreCount
+  text: StoreCount
+  graph: StoreCount
 }
 
-export async function searchStream(query: string, h: SearchHandlers): Promise<void> {
-  let res: Response
+export async function fetchStats(signal?: AbortSignal): Promise<StoreStats | null> {
   try {
-    res = await fetch('/api/search', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query }),
-      signal: h.signal,
+    const res = await fetch('/v1/stats/stores', {
+      headers: { 'X-API-Key': RAG_API_KEY },
+      signal,
     })
-  } catch (e) {
-    if ((e as Error).name !== 'AbortError') h.onError('Could not reach the server.')
-    return
+    if (!res.ok) return null
+    return (await res.json()) as StoreStats
+  } catch {
+    return null
   }
+}
 
-  if (!res.ok || !res.body) {
-    // Retrieval/config failures come back as a JSON 500 with a `detail` message.
+// Retrieval only — the RAGStack API's own /v1/query generation is a placeholder
+// when it has no LLM configured, so we retrieve sources here and generate the
+// answer ourselves via the LLM gateway (see generateAnswer below).
+export async function retrieveSources(
+  query: string,
+  topK: number = 10,
+  signal?: AbortSignal,
+): Promise<Source[]> {
+  const res = await fetch('/v1/retrieve', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-API-Key': RAG_API_KEY,
+    },
+    body: JSON.stringify({ query, top_k: topK }),
+    signal,
+  })
+
+  if (!res.ok) {
     let detail = `Server error (${res.status}).`
     try {
       const body = await res.json()
       if (body?.detail) detail = String(body.detail)
-    } catch {
-      // non-JSON body; keep the generic message
-    }
-    h.onError(detail)
-    return
+    } catch { /* non-JSON body */ }
+    throw new Error(detail)
+  }
+
+  const data = (await res.json()) as { sources: Source[] }
+  return data.sources
+}
+
+function buildRagMessages(query: string, sources: Source[]) {
+  const context = sources
+    .map((s, i) => {
+      const citation = s.metadata.citation || s.metadata.title || s.doc_id
+      return `[${i + 1}] ${citation}\n${s.content}`
+    })
+    .join('\n\n')
+
+  return [
+    {
+      role: 'system',
+      content:
+        'You are a scientific research assistant answering questions about the ' +
+        'low-dose radiation literature using only the provided source passages. ' +
+        'Cite sources inline using their bracketed number, e.g. [1]. ' +
+        "If the passages don't contain enough information to answer, say so plainly.",
+    },
+    {
+      role: 'user',
+      content: `Question: ${query}\n\nSources:\n${context}\n\nAnswer the question using only the sources above, citing them by number.`,
+    },
+  ]
+}
+
+// Streams the generated answer token-by-token from the LLM gateway, given the
+// retrieved sources as grounding context.
+export async function generateAnswerStream(
+  query: string,
+  sources: Source[],
+  onToken: (token: string) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch('/llm-api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer EMPTY',
+    },
+    body: JSON.stringify({
+      model: LLM_MODEL,
+      messages: buildRagMessages(query, sources),
+      temperature: 0.2,
+      max_tokens: 700,
+      stream: true,
+    }),
+    signal,
+  })
+
+  if (!res.ok || !res.body) {
+    let detail = `LLM gateway error (${res.status}).`
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = String(body.detail)
+    } catch { /* non-JSON body */ }
+    throw new Error(detail)
   }
 
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
 
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
 
-      let sep: number
-      while ((sep = buffer.indexOf('\n\n')) !== -1) {
-        const block = buffer.slice(0, sep)
-        buffer = buffer.slice(sep + 2)
-        const parsed = parseEvent(block)
-        if (!parsed) continue
-        switch (parsed.event) {
-          case 'hit':
-            h.onHit(parsed.data as PaperHit)
-            break
-          case 'highlight': {
-            const d = parsed.data as { id: string; spans: HighlightSpan[] }
-            h.onHighlight(d.id, d.spans)
-            break
-          }
-          case 'done':
-            h.onDone((parsed.data as { count: number }).count)
-            break
-          case 'error':
-            h.onError((parsed.data as { message: string }).message)
-            break
-        }
+    let sep: number
+    while ((sep = buffer.indexOf('\n')) !== -1) {
+      const line = buffer.slice(0, sep).trim()
+      buffer = buffer.slice(sep + 1)
+      if (!line.startsWith('data:')) continue
+      const payload = line.slice(5).trim()
+      if (payload === '[DONE]') return
+      try {
+        const parsed = JSON.parse(payload)
+        const token = parsed?.choices?.[0]?.delta?.content
+        if (token) onToken(token)
+      } catch {
+        // ignore malformed chunks
       }
     }
-  } catch (e) {
-    if ((e as Error).name !== 'AbortError') h.onError('Connection interrupted.')
   }
+}
+
+// Documents Catalog API
+export interface Document {
+  id: string
+  title: string
+  filename: string
+  path: string
+  originalPath?: string
+  type: 'html' | 'pdf' | 'docx'
+  downloadable: boolean
+}
+
+export interface Category {
+  id: string
+  name: string
+  description: string
+  documents: Document[]
+}
+
+export interface DocumentsCatalog {
+  categories: Category[]
+}
+
+export async function fetchDocumentsCatalog(signal?: AbortSignal): Promise<DocumentsCatalog> {
+  const res = await fetch('/api/documents', { signal })
+  if (!res.ok) {
+    throw new Error(`Failed to fetch documents catalog (${res.status})`)
+  }
+  return (await res.json()) as DocumentsCatalog
 }

@@ -1,27 +1,61 @@
-# Corpus RAG Search
+# LDKB - LUCID Knowledge Base
 
-Semantic search over the ~13.7k-paper corpus. A user types a query; the backend
-retrieves the most relevant papers and a small LLM "agent" highlights the passage in
-each hit that best matches the query. Results render as a card list (title, authors,
-DOI link, highlighted snippet).
+A dual-purpose web application providing both a document browser and AI-powered search interface for the LUCID low-dose radiation research corpus.
+
+## Features
+
+- **Landing Page**: Clean entry point with navigation to Documents and RAG sections
+- **LUCID Documents**: Browse and view 29 organized documents across 3 categories:
+  - Scientific Papers (8 documents)
+  - Program Reports (10 documents)
+  - Open Problems (11 documents)
+- **LUCID RAG**: AI-powered semantic search with answer generation across 13.7k papers
+
+### Architecture
 
 - **Backend** — FastAPI + uvicorn, OpenAI-compatible embeddings, LanceDB vector store,
-  pydantic-ai highlighting agent. Streams results over SSE.
-- **Frontend** — Vite + React + Tailwind + shadcn/ui + ai-elements.
-- **Data** — built from `corpus/references.csv` (metadata, `status == ok` rows) joined
-  to the full text in `corpus/all_markdown/<hash>.mmd`.
+  pydantic-ai highlighting agent. Streams results over SSE. Serves static HTML documents.
+- **Frontend** — Vite + React + TypeScript + React Router + Tailwind + shadcn/ui + ai-elements.
+- **Data** — RAG corpus built from `corpus/references.csv` (metadata, `status == ok` rows) joined
+  to the full text in `corpus/all_markdown/<hash>.mmd`. Static documents from `../lucid_documents/`.
 
 ```
 query ─► embed ─► LanceDB ANN ─► group chunks to papers ─► SSE `hit` (card)
                                                           └► highlight agent ─► SSE `highlight` (<mark>)
 ```
 
+## Quick Start
+
+### Start All Services
+
+```bash
+./start.sh
+```
+
+This will start both the FastAPI backend (port 8000) and React frontend (port 12001).
+
+**Access the application at:** http://localhost:12001
+
+### Application Routes
+
+- `/` - Landing page with navigation
+- `/documents` - Document browser with 3 categories
+- `/rag` - AI-powered search interface
+
+### Stop All Services
+
+```bash
+./stop.sh
+```
+
+Or press `Ctrl+C` if running `start.sh` in the foreground.
+
 ## Prerequisites
 
-- Python 3.11+ with [uv](https://docs.astral.sh/uv/)
+- Python 3.11+ with [uv](https://docs.astral.sh/uv/) (recommended) or pip
 - Node.js 20+ / npm
 - An OpenAI-compatible **embeddings** gateway and **LLM** gateway (separate base_url +
-  key each — see below)
+  key each — see below for RAG functionality)
 
 ## Setup
 
@@ -55,18 +89,26 @@ query ─► embed ─► LanceDB ANN ─► group chunks to papers ─► SSE `
 
 ## Run (development)
 
-Two terminals:
+**Option 1: Use the start script (recommended)**
+
+```bash
+./start.sh    # Starts both backend and frontend
+```
+
+**Option 2: Manual start in two terminals**
 
 ```bash
 # Terminal 1 — API on :8000
 uv run uvicorn lucid_rag.app.main:app --reload
 
-# Terminal 2 — UI on :5173 (proxies /api → :8000)
+# Terminal 2 — UI on :12001 (proxies /api → :8000)
 cd frontend && npm run dev
 ```
 
-Open http://localhost:5173 and search, e.g.
-*"CK2 phosphorylation of SIRT1 after ionizing radiation"*.
+Open http://localhost:12001 and navigate to:
+- Landing page at `/`
+- Documents browser at `/documents`
+- RAG search at `/rag` - try *"CK2 phosphorylation of SIRT1 after ionizing radiation"*
 
 ## Tests
 
@@ -79,19 +121,55 @@ cd frontend && npm run build         # typecheck + production build
 
 ```
 lucid_rag/app/
-  config.py       settings (pydantic-settings, reads .env)
-  chunking.py     .mmd cleanup + token-window chunker
-  embeddings.py   OpenAI-compatible embeddings client
-  ingest.py       CSV ⋈ .mmd → chunk → embed → LanceDB  (CLI)
-  retrieval.py    embed query + LanceDB search + group by paper
-  agent.py        pydantic-ai highlighting agent (verbatim-span grounding guard)
-  main.py         FastAPI: /api/health + /api/search (SSE)
+  config.py              settings (pydantic-settings, reads .env)
+  chunking.py            .mmd cleanup + token-window chunker
+  embeddings.py          OpenAI-compatible embeddings client
+  ingest.py              CSV ⋈ .mmd → chunk → embed → LanceDB  (CLI)
+  retrieval.py           embed query + LanceDB search + group by paper
+  agent.py               pydantic-ai highlighting agent (verbatim-span grounding guard)
+  main.py                FastAPI: /api/health + /api/search (SSE) + /api/documents + static files
+  documents_catalog.json document metadata for browser
 frontend/src/
-  lib/api.ts              SSE client
-  components/ResultCard, HighlightedText, ai-elements/PromptInput
-  App.tsx                 search UI
-scripts/            reference resolver (populates references.csv) — see scripts/README.md
+  lib/api.ts                    API clients (RAG + Documents)
+  pages/
+    LandingPage.tsx             LDKB landing page with navigation
+    DocumentsPage.tsx           Document browser with tabs
+    RagPage.tsx                 RAG search interface
+  components/
+    DocumentCard.tsx            Document list item
+    DocumentViewer.tsx          Modal HTML document viewer
+    ResultCard.tsx              RAG search result card
+    HighlightedText.tsx         Highlighted search snippets
+    ai-elements/PromptInput     Search input
+    ui/                         shadcn/ui components
+  App.tsx                       React Router setup
+scripts/               reference resolver (populates references.csv) — see scripts/README.md
+start.sh               Start both backend and frontend
+stop.sh                Stop all services
 ```
+
+## API Endpoints
+
+- `GET /api/health` - Health check
+- `GET /api/stats` - Corpus statistics
+- `POST /api/search` - Streaming RAG search (SSE)
+- `GET /api/documents` - Document catalog JSON
+- `/static/*` - Static HTML documents
+
+API documentation available at: http://localhost:8000/docs
+
+## Document Organization
+
+### Scientific Papers (83-90)
+Research papers on radiation biology, gene expression, and mechanistic responses.
+
+### Program Reports (91-94)
+LUCID program status reports, campaign summaries, and deliverables.
+
+### Open Problems (KUKLA + P01-P07)
+KUKLA-10 open problems overview and LUCID problem tutorials with one-pagers.
+
+Documents are converted to HTML for in-browser viewing. Original DOCX/PDF files are available for download.
 
 ## Config notes
 

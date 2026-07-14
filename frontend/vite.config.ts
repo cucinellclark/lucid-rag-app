@@ -12,9 +12,24 @@ export default defineConfig({
     },
   },
   server: {
+    port: 12001,
+    host: true,
+    allowedHosts: true,
+    cors: true,
+    hmr: {
+      protocol: 'wss',
+      host: 'dev-1.bv-brc.org',
+      clientPort: 443,
+    },
     proxy: {
-      // Proxy API calls to the FastAPI backend during development.
       '/api': 'http://localhost:8000',
+      '/static': 'http://localhost:8000',
+      '/v1': 'http://coconut.cels.anl.gov:8010',
+      '/llm-api': {
+        target: 'http://mango.cels.anl.gov:8003',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/llm-api/, ''),
+      },
     },
   },
 })
