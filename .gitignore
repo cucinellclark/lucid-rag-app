@@ -1,15 +1,38 @@
-corpus/
+# Environment & secrets
 .env
-.venv/
-__pycache__/
-uv.lock
+.env.local
+.env.*.local
 
-# Python build artifacts
+# Python virtual environments
+.venv/
+venv/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
 *.egg-info/
 build/
 dist/
 
+# Python tool caches
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+
+# Dependency locks (Python)
+uv.lock
+
+# Data / corpus
+corpus/
+
+# Runtime logs
+logs/
+
 # Frontend
 node_modules/
 frontend/dist/
-.pytest_cache/
+frontend/dist-ssr/
+
+# OS files
+.DS_Store
+Thumbs.db
