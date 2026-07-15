@@ -6,9 +6,14 @@ import LoginPage from '@/pages/LoginPage'
 import { useAuth } from '@/hooks/useAuth'
 
 export default function App() {
-  const { isAuthenticated, login } = useAuth()
+  const { isAuthenticated, authEnabled, login } = useAuth()
 
-  if (!isAuthenticated) {
+  // Wait for config to load before rendering
+  if (authEnabled === null) {
+    return null
+  }
+
+  if (authEnabled && !isAuthenticated) {
     return <LoginPage onLogin={login} />
   }
 

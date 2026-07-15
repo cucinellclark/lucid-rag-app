@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 
 const AUTH_KEY = 'lucid_auth'
 const PASSWORD_HASH =
@@ -8,6 +8,10 @@ const TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
 interface AuthToken {
   token: string
   expiry: number
+}
+
+interface AppConfig {
+  authEnabled: boolean
 }
 
 function isTokenValid(): boolean {
@@ -34,7 +38,20 @@ async function sha256(message: string): Promise<string> {
 }
 
 export function useAuth() {
+  const [authEnabled, setAuthEnabled] = useState<boolean | null>(null)
   const [isAuthenticated, setIsAuthenticated] = useState(isTokenValid)
+
+  useEffect(() => {
+    fetch('/config.json')
+      .then((res) => res.json())
+      .then((config: AppConfig) => {
+        setAuthEnabled(config.authEnabled ?? true)
+      })
+      .catch(() => {
+        // If config can't be loaded, default to auth enabled
+        setAuthEnabled(true)
+      })
+  }, [])
 
   const login = useCallback(async (password: string): Promise<boolean> => {
     const hash = await sha256(password)
@@ -53,5 +70,5 @@ export function useAuth() {
     setIsAuthenticated(false)
   }, [])
 
-  return { isAuthenticated, login, logout }
+  return { isAuthenticated, authEnabled, login, logout }
 }
