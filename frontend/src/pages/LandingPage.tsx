@@ -1,8 +1,39 @@
 import { Link } from 'react-router-dom'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
 import { FileText, Search } from 'lucide-react'
+import { useConfig } from '@/hooks/useConfig'
 
 export default function LandingPage() {
+  const config = useConfig()
+  const ragEnabled = config?.ragEnabled ?? true
+
+  const ragCard = (
+    <Card className={`h-full transition-all ${ragEnabled ? 'hover:shadow-lg hover:border-primary/50 cursor-pointer' : 'opacity-60 cursor-default'}`}>
+      <CardHeader className="text-center pb-4">
+        <div className={`mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit ${ragEnabled ? 'group-hover:bg-primary/20' : ''} transition-colors`}>
+          <Search className="h-12 w-12 text-primary" />
+        </div>
+        <CardTitle className="text-2xl">
+          LUCID RAG
+          {!ragEnabled && (
+            <Badge variant="secondary" className="ml-2 align-middle text-xs">
+              Coming Soon
+            </Badge>
+          )}
+        </CardTitle>
+        <CardDescription className="text-base">
+          AI-powered search and question answering
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="text-center">
+        <p className="text-sm text-muted-foreground">
+          Search the knowledge base with intelligent retrieval
+        </p>
+      </CardContent>
+    </Card>
+  )
+
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-background to-muted/20 p-4">
       <div className="w-full max-w-4xl space-y-8">
@@ -35,24 +66,13 @@ export default function LandingPage() {
           </Link>
 
           {/* RAG Card */}
-          <Link to="/rag" className="group">
-            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
-              <CardHeader className="text-center pb-4">
-                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
-                  <Search className="h-12 w-12 text-primary" />
-                </div>
-                <CardTitle className="text-2xl">LUCID RAG</CardTitle>
-                <CardDescription className="text-base">
-                  AI-powered search and question answering
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-center">
-                <p className="text-sm text-muted-foreground">
-                  Search the knowledge base with intelligent retrieval
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
+          {ragEnabled ? (
+            <Link to="/rag" className="group">
+              {ragCard}
+            </Link>
+          ) : (
+            <div>{ragCard}</div>
+          )}
         </div>
 
         {/* Footer */}
