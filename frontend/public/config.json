@@ -1,3 +1,4 @@
 {
-  "authEnabled": false 
+  "authEnabled": false,
+  "ragEnabled": false 
 }
