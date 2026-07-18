@@ -12,15 +12,15 @@ export default defineConfig({
     },
   },
   server: {
-    port: 12001,
+    port: 8080,
     host: true,
     allowedHosts: true,
     cors: true,
-    hmr: {
-      protocol: 'wss',
-      host: 'dev-1.bv-brc.org',
-      clientPort: 443,
-    },
+    //hmr: {
+    //  protocol: 'wss',
+    //  host: 'www.ldkb.org',
+    //  clientPort: 443,
+    //},
     proxy: {
       '/api': 'http://localhost:8000',
       '/static': 'http://localhost:8000',
