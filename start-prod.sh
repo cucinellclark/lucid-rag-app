@@ -1,65 +1,43 @@
 #!/bin/bash
-# Production start script for LDKB - no reload, faster startup
+# Production start script for LDKB
+# Builds the frontend, then serves everything through a single uvicorn process.
 
 set -e
 
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 YELLOW='\033[1;33m'
+RED='\033[0;31m'
 NC='\033[0m'
+
+# Default port (override with: PORT=9000 ./start-prod.sh)
+PORT="${PORT:-8000}"
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
 
 mkdir -p logs
 
-cleanup() {
-    echo -e "\n${YELLOW}Shutting down services...${NC}"
-    if [ ! -z "$BACKEND_PID" ]; then
-        kill $BACKEND_PID 2>/dev/null || true
-    fi
-    if [ ! -z "$FRONTEND_PID" ]; then
-        kill $FRONTEND_PID 2>/dev/null || true
-    fi
-    exit 0
-}
-
-trap cleanup SIGINT SIGTERM EXIT
-
-echo -e "${BLUE}Starting LDKB (Production Mode)${NC}"
+echo -e "${BLUE}╔════════════════════════════════════════════════╗${NC}"
+echo -e "${BLUE}║     LDKB - LUCID Knowledge Base (Production)  ║${NC}"
+echo -e "${BLUE}╚════════════════════════════════════════════════╝${NC}"
 echo ""
 
-# Start backend WITHOUT reload for faster startup
-echo -e "${BLUE}[1/2] Starting FastAPI Backend (no-reload)...${NC}"
-uv run uvicorn lucid_rag.app.main:app --port 8000 --host 0.0.0.0 > logs/backend.log 2>&1 &
-BACKEND_PID=$!
-echo -e "${GREEN}✓ Backend started (PID: $BACKEND_PID)${NC}"
-
-sleep 3
-
-# Check if backend started successfully
-if ! kill -0 $BACKEND_PID 2>/dev/null; then
-    echo -e "${YELLOW}Backend may have failed, checking logs...${NC}"
-    tail -20 logs/backend.log
-fi
-
-# Start frontend
-echo -e "${BLUE}[2/2] Starting React Frontend...${NC}"
+# ── Step 1: Build frontend ────────────────────────────────────────────
+echo -e "${BLUE}[1/2] Building frontend...${NC}"
 cd frontend
-npm run dev > ../logs/frontend.log 2>&1 &
-FRONTEND_PID=$!
+npm run build > ../logs/build.log 2>&1
+BUILD_EXIT=$?
 cd ..
-echo -e "${GREEN}✓ Frontend started (PID: $FRONTEND_PID)${NC}"
 
-sleep 2
-
-echo ""
-echo -e "${GREEN}✓ LDKB Started!${NC}"
-echo ""
-echo -e "Access at: ${YELLOW}http://localhost:12001${NC}"
-echo -e "API:       ${YELLOW}http://localhost:8000${NC}"
-echo ""
-echo -e "${YELLOW}Press Ctrl+C to stop${NC}"
+if [ $BUILD_EXIT -ne 0 ]; then
+    echo -e "${RED}Frontend build failed. Check logs/build.log${NC}"
+    tail -20 logs/build.log
+    exit 1
+fi
+echo -e "${GREEN}  Frontend built successfully (frontend/dist/)${NC}"
 echo ""
 
-tail -f logs/backend.log logs/frontend.log
+# ── Step 2: Start uvicorn ─────────────────────────────────────────────
+echo -e "${BLUE}[2/2] Starting uvicorn on port ${PORT}...${NC}"
+uvicorn lucid_rag.app.main:app --port "$PORT" --host 0.0.0.0 2>&1 | tee logs/backend.log
