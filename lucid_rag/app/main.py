@@ -1,4 +1,8 @@
-"""FastAPI app: health check + documents catalog + static file serving."""
+"""FastAPI app: health check + documents catalog + static file serving.
+
+In production the built frontend (frontend/dist/) is served by this app
+so that only a single process (uvicorn) is needed.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +13,7 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from lucid_rag.app.config import get_settings
@@ -55,11 +59,66 @@ async def get_documents() -> dict[str, Any]:
         return {"categories": []}
 
 
-# Mount static files for serving LUCID documents
-# Path: main.py -> app/ -> lucid_rag/ -> lucid-rag-app/ -> WebApp/ -> lucid_documents/
+# ---------------------------------------------------------------------------
+# Mount LUCID documents (HTML/PDF files served under /static)
+# ---------------------------------------------------------------------------
 static_path = Path(__file__).parent.parent.parent.parent / "lucid_documents"
 if static_path.exists():
     app.mount("/static", StaticFiles(directory=str(static_path)), name="static")
     logger.info("Mounted static files from %s", static_path)
 else:
     logger.warning("Static files directory not found at %s", static_path)
+
+# ---------------------------------------------------------------------------
+# Serve the built frontend SPA (frontend/dist/) in production.
+# The frontend assets (JS/CSS/fonts) are served from /assets, and any
+# unmatched route falls back to index.html for client-side routing.
+# ---------------------------------------------------------------------------
+REPO_ROOT = Path(__file__).parent.parent.parent
+FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
+
+if FRONTEND_DIST.exists():
+    # Serve built assets (JS, CSS, fonts, etc.) at /assets
+    assets_dir = FRONTEND_DIST / "assets"
+    if assets_dir.exists():
+        app.mount(
+            "/assets",
+            StaticFiles(directory=str(assets_dir)),
+            name="frontend-assets",
+        )
+
+    @app.get("/config.json")
+    async def serve_config() -> FileResponse:
+        """Serve the runtime config file from the frontend build."""
+        return FileResponse(FRONTEND_DIST / "config.json")
+
+    @app.get("/favicon.svg")
+    async def serve_favicon() -> FileResponse:
+        return FileResponse(FRONTEND_DIST / "favicon.svg")
+
+    @app.get("/icons.svg")
+    async def serve_icons() -> FileResponse:
+        return FileResponse(FRONTEND_DIST / "icons.svg")
+
+    @app.get("/{full_path:path}")
+    async def serve_spa(request: Request, full_path: str) -> FileResponse:
+        """Catch-all: serve index.html for any route not matched above.
+
+        This enables client-side routing (React Router) — requests to
+        /library, /rag, etc. all receive index.html and the JS router
+        takes over from there.
+        """
+        # If a specific file exists in dist, serve it directly
+        file_path = FRONTEND_DIST / full_path
+        if full_path and file_path.is_file():
+            return FileResponse(file_path)
+        # Otherwise fall back to index.html for SPA routing
+        return FileResponse(FRONTEND_DIST / "index.html")
+
+    logger.info("Serving frontend SPA from %s", FRONTEND_DIST)
+else:
+    logger.info(
+        "Frontend dist not found at %s — run 'npm run build' in frontend/, "
+        "or use the Vite dev server for development.",
+        FRONTEND_DIST,
+    )
