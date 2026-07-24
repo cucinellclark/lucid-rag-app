@@ -10,11 +10,14 @@ import json
 import logging
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import Response as StarletteResponse
 
 from lucid_rag.app.config import get_settings
 from lucid_rag.app.logging_config import setup_logging
@@ -32,13 +35,39 @@ app.add_middleware(
 )
 
 
+# ---------------------------------------------------------------------------
+# Security middleware: block path-traversal attempts before they reach any
+# route handler or static-file mount.
+# ---------------------------------------------------------------------------
+class PathTraversalMiddleware(BaseHTTPMiddleware):
+    """Reject requests whose URL path contains traversal sequences."""
+
+    async def dispatch(self, request: Request, call_next):  # type: ignore[override]
+        decoded_path = unquote(request.url.path)
+        if ".." in decoded_path or decoded_path.startswith("//"):
+            logger.warning(
+                "Blocked path-traversal attempt: %s %s",
+                request.method,
+                request.url.path,
+            )
+            return StarletteResponse(
+                content="Bad Request",
+                status_code=400,
+                media_type="text/plain",
+            )
+        return await call_next(request)
+
+
+app.add_middleware(PathTraversalMiddleware)
+
+
 @app.exception_handler(Exception)
 async def _unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
     """Log the full traceback and return a descriptive 500."""
     logger.exception("Unhandled error on %s %s", request.method, request.url.path)
     return JSONResponse(
         status_code=500,
-        content={"detail": f"{type(exc).__name__}: {exc}"},
+        content={"detail": "An internal error occurred."},
     )
 
 
@@ -100,6 +129,8 @@ if FRONTEND_DIST.exists():
     async def serve_icons() -> FileResponse:
         return FileResponse(FRONTEND_DIST / "icons.svg")
 
+    _FRONTEND_RESOLVED = FRONTEND_DIST.resolve()
+
     @app.get("/{full_path:path}")
     async def serve_spa(request: Request, full_path: str) -> FileResponse:
         """Catch-all: serve index.html for any route not matched above.
@@ -108,10 +139,28 @@ if FRONTEND_DIST.exists():
         /library, /rag, etc. all receive index.html and the JS router
         takes over from there.
         """
-        # If a specific file exists in dist, serve it directly
-        file_path = FRONTEND_DIST / full_path
-        if full_path and file_path.is_file():
-            return FileResponse(file_path)
+        # Strip leading slashes so pathlib cannot interpret the segment as
+        # an absolute path (Path("/a") / "/etc/passwd" == Path("/etc/passwd")).
+        safe_path = full_path.lstrip("/")
+
+        if safe_path:
+            file_path = (FRONTEND_DIST / safe_path).resolve()
+            # Ensure the resolved path is still inside the frontend dist dir
+            try:
+                file_path.relative_to(_FRONTEND_RESOLVED)
+            except ValueError:
+                logger.warning(
+                    "Blocked directory escape attempt: %s -> %s",
+                    full_path,
+                    file_path,
+                )
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Access denied"},
+                )
+            if file_path.is_file():
+                return FileResponse(file_path)
+
         # Otherwise fall back to index.html for SPA routing
         return FileResponse(FRONTEND_DIST / "index.html")
 
