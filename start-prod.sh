@@ -11,7 +11,7 @@ RED='\033[0;31m'
 NC='\033[0m'
 
 # Default port (override with: PORT=9000 ./start-prod.sh)
-PORT="${PORT:-8080}"
+PORT="${PORT:-8040}"
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"

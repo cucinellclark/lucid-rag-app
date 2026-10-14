@@ -1,4 +1,3 @@
-const RAG_API_KEY = 'lucid_4379bfe4a284622d7bb73002801c1cc5972d1cc3'
 const LLM_MODEL = 'RedHatAI/Llama-4-Scout-17B-16E-Instruct-FP8-dynamic'
 
 export interface HighlightSpan {
@@ -38,10 +37,7 @@ export interface StoreStats {
 
 export async function fetchStats(signal?: AbortSignal): Promise<StoreStats | null> {
   try {
-    const res = await fetch('/v1/stats/stores', {
-      headers: { 'X-API-Key': RAG_API_KEY },
-      signal,
-    })
+    const res = await fetch('/v1/stats/stores', { signal })
     if (!res.ok) return null
     return (await res.json()) as StoreStats
   } catch {
@@ -61,7 +57,6 @@ export async function retrieveSources(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-API-Key': RAG_API_KEY,
     },
     body: JSON.stringify({ query, top_k: topK }),
     signal,
@@ -164,6 +159,179 @@ export async function generateAnswerStream(
   }
 }
 
+// ---------------------------------------------------------------------------
+// Gene Explorer API
+// ---------------------------------------------------------------------------
+export interface ExpressionStudy {
+  study_id: string
+  name: string
+  cell_type: string | null
+  description: string | null
+  datasets: ExpressionDataset[]
+}
+
+export interface ExpressionDataset {
+  dataset_id: string
+  name: string
+  description: string | null
+}
+
+export interface ExpressionRow {
+  gene: string
+  baseMean: number | null
+  log2FoldChange: number | null
+  lfcSE: number | null
+  stat: number | null
+  pvalue: number | null
+  padj: number | null
+  condition: string | null
+  dose: string | null
+  week: number | null
+}
+
+export interface ExpressionResult {
+  gene: string
+  dataset_id: string
+  rows: ExpressionRow[]
+  x_axis: string
+  grouping: string | null
+}
+
+export async function fetchExpressionStudies(
+  signal?: AbortSignal,
+): Promise<{ studies: ExpressionStudy[] }> {
+  const res = await fetch('/api/expression/studies', { signal })
+  if (!res.ok) throw new Error(`Failed to fetch studies (${res.status})`)
+  return await res.json()
+}
+
+export async function searchGenes(
+  query: string,
+  limit: number = 20,
+  signal?: AbortSignal,
+): Promise<{ genes: string[] }> {
+  const res = await fetch(
+    `/api/expression/genes?q=${encodeURIComponent(query)}&limit=${limit}`,
+    { signal },
+  )
+  if (!res.ok) throw new Error(`Gene search failed (${res.status})`)
+  return await res.json()
+}
+
+export interface StudyExpressionResult {
+  study_id: string
+  study_name: string
+  cell_type: string | null
+  dataset_id: string
+  gene: string
+  rows: ExpressionRow[]
+  x_axis: string
+  grouping: string | null
+}
+
+export interface AllStudiesExpressionResponse {
+  gene: string
+  results: StudyExpressionResult[]
+}
+
+export async function fetchGeneAllStudies(
+  gene: string,
+  signal?: AbortSignal,
+): Promise<AllStudiesExpressionResponse> {
+  const res = await fetch(
+    `/api/expression/gene/${encodeURIComponent(gene)}`,
+    { signal },
+  )
+  if (!res.ok) {
+    let detail = `Failed to fetch expression data (${res.status})`
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = String(body.detail)
+    } catch { /* ignore */ }
+    throw new Error(detail)
+  }
+  return await res.json()
+}
+
+export interface PathwayRow {
+  dose: string
+  week: number
+  nes: number | null
+  fdr: number | null
+}
+
+export interface PathwayStudyResult {
+  study_name: string
+  cell_type: string | null
+  dataset_id: string
+  x_axis: string
+  grouping: string
+  rows: PathwayRow[]
+}
+
+export interface AllStudiesPathwayResponse {
+  library: string
+  term: string
+  results: PathwayStudyResult[]
+}
+
+export async function searchPathways(
+  library: string,
+  query: string,
+  limit: number = 50,
+  signal?: AbortSignal,
+): Promise<{ library: string; terms: string[]; total: number }> {
+  const params = new URLSearchParams({
+    library,
+    q: query,
+    limit: String(limit),
+  })
+  const res = await fetch(`/api/expression/pathways?${params}`, { signal })
+  if (!res.ok) throw new Error(`Pathway search failed (${res.status})`)
+  return await res.json()
+}
+
+export async function fetchPathwayAllStudies(
+  library: string,
+  term: string,
+  signal?: AbortSignal,
+): Promise<AllStudiesPathwayResponse> {
+  // Hallmark names contain slashes. Keep those as path separators so the
+  // backend path converter receives the whole term.
+  const path = encodeURIComponent(term).replace(/%2F/g, '/')
+  const params = new URLSearchParams({ library })
+  const res = await fetch(`/api/expression/pathway/${path}?${params}`, { signal })
+  if (!res.ok) {
+    let detail = `Failed to fetch pathway data (${res.status})`
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = String(body.detail)
+    } catch { /* ignore */ }
+    throw new Error(detail)
+  }
+  return await res.json()
+}
+
+export async function fetchExpressionData(
+  datasetId: string,
+  gene: string,
+  signal?: AbortSignal,
+): Promise<ExpressionResult> {
+  const res = await fetch(
+    `/api/expression/data/${encodeURIComponent(datasetId)}/${encodeURIComponent(gene)}`,
+    { signal },
+  )
+  if (!res.ok) {
+    let detail = `Failed to fetch expression data (${res.status})`
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = String(body.detail)
+    } catch { /* ignore */ }
+    throw new Error(detail)
+  }
+  return await res.json()
+}
+
 // Documents Catalog API
 export interface Document {
   id: string
@@ -184,6 +352,116 @@ export interface Category {
 
 export interface DocumentsCatalog {
   categories: Category[]
+}
+
+// ---------------------------------------------------------------------------
+// RPE1 Experiment 4 single-cell API
+// ---------------------------------------------------------------------------
+export interface ScrnaGeneRow {
+  phase: string
+  dose: string
+  avg_log2fc: number | null
+  pct_ko: number | null
+  pct_wt: number | null
+  p_val_adj: number | null
+}
+
+export interface ScrnaAbsentContrast {
+  dose: string
+  phase: string
+}
+
+export interface ScrnaGeneResponse {
+  gene: string
+  rows: ScrnaGeneRow[]
+  absent: ScrnaAbsentContrast[]
+}
+
+export async function searchScrnaGenes(
+  query: string,
+  limit: number = 20,
+  signal?: AbortSignal,
+): Promise<{ genes: string[] }> {
+  const res = await fetch(
+    `/api/scrna/genes?q=${encodeURIComponent(query)}&limit=${limit}`,
+    { signal },
+  )
+  if (!res.ok) throw new Error(`Gene search failed (${res.status})`)
+  return await res.json()
+}
+
+export async function fetchScrnaGene(
+  gene: string,
+  signal?: AbortSignal,
+): Promise<ScrnaGeneResponse> {
+  const res = await fetch(`/api/scrna/gene/${encodeURIComponent(gene)}`, { signal })
+  if (!res.ok) {
+    let detail = `Failed to fetch single-cell data (${res.status})`
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = String(body.detail)
+    } catch { /* ignore */ }
+    throw new Error(detail)
+  }
+  return await res.json()
+}
+
+export interface ScrnaPathwayTerm {
+  pathway: string
+  label: string
+}
+
+export interface ScrnaPathwayRow {
+  dose: string
+  phase: string
+  nes: number | null
+  padj: number | null
+}
+
+export interface ScrnaPathwayResponse {
+  collection: string
+  source: string
+  pathway: string
+  label: string
+  rows: ScrnaPathwayRow[]
+}
+
+export async function searchScrnaPathways(
+  collection: string,
+  source: string,
+  query: string,
+  limit: number = 50,
+  signal?: AbortSignal,
+): Promise<{ collection: string; source: string; terms: ScrnaPathwayTerm[]; total: number }> {
+  const params = new URLSearchParams({
+    collection,
+    source,
+    q: query,
+    limit: String(limit),
+  })
+  const res = await fetch(`/api/scrna/pathways?${params}`, { signal })
+  if (!res.ok) throw new Error(`Pathway search failed (${res.status})`)
+  return await res.json()
+}
+
+export async function fetchScrnaPathway(
+  collection: string,
+  pathway: string,
+  source: string,
+  signal?: AbortSignal,
+): Promise<ScrnaPathwayResponse> {
+  const path = encodeURIComponent(pathway).replace(/%2F/g, '/')
+  const params = new URLSearchParams({ collection, source })
+  const res = await fetch(`/api/scrna/pathway/${path}?${params}`, { signal })
+  if (!res.ok) {
+    let detail = `Failed to fetch pathway data (${res.status})`
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = String(body.detail)
+    } catch { /* ignore */ }
+    throw new Error(detail)
+  }
+  return await res.json()
 }
 
 export async function fetchDocumentsCatalog(signal?: AbortSignal): Promise<DocumentsCatalog> {

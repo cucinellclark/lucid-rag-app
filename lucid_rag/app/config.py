@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_model: str = "gpt-4o-mini"
 
+    # Upstream RAGStack + LLM gateway (proxied by this app; browser never talks to them).
+    ragstack_base_url: str = ""
+    ragstack_api_key: str = ""
+    llm_gateway_url: str = ""
+
     # Data locations (relative paths resolve against the repo root).
     lancedb_path: str = "corpus/lancedb"
     lancedb_table: str = "chunks"
@@ -52,6 +57,17 @@ class Settings(BaseSettings):
     # CORS: allowed frontend origins (comma-separated in env if overridden).
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # Gene Explorer expression database.
+    expression_db_path: str = "data/lucid_expression.db"
+
+    # Hallmark pathway scores. Separate file so build_expression_db.py can
+    # keep dropping and recreating the expression database.
+    pathway_db_path: str = "data/lucid_pathway.db"
+
+    # RPE1 Experiment 4 single-cell contrasts. Separate from the bulk
+    # expression and pathway databases.
+    scrna_db_path: str = "data/lucid_scrna.db"
+
     # Logging verbosity (DEBUG, INFO, WARNING, ERROR).
     log_level: str = "INFO"
 
@@ -70,6 +86,18 @@ class Settings(BaseSettings):
     @property
     def references_csv_abs(self) -> Path:
         return self._abs(self.references_csv)
+
+    @property
+    def expression_db_path_abs(self) -> Path:
+        return self._abs(self.expression_db_path)
+
+    @property
+    def pathway_db_path_abs(self) -> Path:
+        return self._abs(self.pathway_db_path)
+
+    @property
+    def scrna_db_path_abs(self) -> Path:
+        return self._abs(self.scrna_db_path)
 
     @property
     def cors_origin_list(self) -> list[str]:

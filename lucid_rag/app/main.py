@@ -20,7 +20,14 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response as StarletteResponse
 
 from lucid_rag.app.config import get_settings
+from lucid_rag.app.expression import close_db as close_expression_db
+from lucid_rag.app.expression import router as expression_router
 from lucid_rag.app.logging_config import setup_logging
+from lucid_rag.app.pathway import close_db as close_pathway_db
+from lucid_rag.app.pathway import router as pathway_router
+from lucid_rag.app.proxy import router as proxy_router
+from lucid_rag.app.scrna import close_db as close_scrna_db
+from lucid_rag.app.scrna import router as scrna_router
 
 setup_logging(get_settings().log_level)
 logger = logging.getLogger(__name__)
@@ -71,6 +78,13 @@ async def _unhandled_exception(request: Request, exc: Exception) -> JSONResponse
     )
 
 
+@app.on_event("shutdown")
+async def shutdown_event() -> None:
+    await close_scrna_db()
+    await close_pathway_db()
+    await close_expression_db()
+
+
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -86,6 +100,21 @@ async def get_documents() -> dict[str, Any]:
     except FileNotFoundError:
         logger.error("Documents catalog not found at %s", catalog_path)
         return {"categories": []}
+
+
+# Hallmark pathway scores. Registered before the proxy so /api/expression/pathway
+# is not forwarded upstream.
+app.include_router(pathway_router)
+
+# Proxy RAGStack (/v1) and LLM gateway (/llm-api) — must be registered before
+# the SPA catch-all so those paths are not swallowed by index.html.
+app.include_router(proxy_router)
+
+# Gene Explorer expression data API.
+app.include_router(expression_router)
+
+# RPE1 Experiment 4 single-cell contrasts. Registered before the SPA catch-all.
+app.include_router(scrna_router)
 
 
 # ---------------------------------------------------------------------------
@@ -125,9 +154,33 @@ if FRONTEND_DIST.exists():
     async def serve_favicon() -> FileResponse:
         return FileResponse(FRONTEND_DIST / "favicon.svg")
 
+    @app.get("/ldkb.png")
+    async def serve_ldkb_icon() -> FileResponse:
+        return FileResponse(FRONTEND_DIST / "ldkb.png")
+
+    @app.get("/ldkb_network.png")
+    async def serve_ldkb_network_icon() -> FileResponse:
+        return FileResponse(FRONTEND_DIST / "ldkb_network.png")
+
     @app.get("/icons.svg")
     async def serve_icons() -> FileResponse:
         return FileResponse(FRONTEND_DIST / "icons.svg")
+
+    # -----------------------------------------------------------------------
+    # Serve the Open Problems knowledge graph (self-contained HTML page)
+    # -----------------------------------------------------------------------
+    GRAPH_HTML = REPO_ROOT / "graph" / "index.html"
+
+    if GRAPH_HTML.exists():
+
+        @app.get("/graph")
+        async def serve_graph() -> FileResponse:
+            """Serve the Open Problems interactive knowledge graph."""
+            return FileResponse(GRAPH_HTML, media_type="text/html")
+
+        logger.info("Serving knowledge graph from %s", GRAPH_HTML)
+    else:
+        logger.info("Knowledge graph not found at %s", GRAPH_HTML)
 
     _FRONTEND_RESOLVED = FRONTEND_DIST.resolve()
 

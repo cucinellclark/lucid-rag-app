@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { FileText, Search } from 'lucide-react'
+import { FileText, Search, Network, BarChart3, ScatterChart } from 'lucide-react'
 import { useConfig } from '@/hooks/useConfig'
 
 export default function LandingPage() {
@@ -35,16 +35,15 @@ export default function LandingPage() {
   )
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-background to-muted/20 p-4">
-      <div className="w-full max-w-4xl space-y-8">
+    <div className="min-h-screen flex flex-col items-center bg-gradient-to-b from-background to-muted/20 pt-2 px-4 pb-4">
+      <div className="w-full max-w-4xl space-y-2">
         {/* Header */}
-        <div className="text-center space-y-2">
-          <h1 className="text-6xl font-bold tracking-tight">LDKB</h1>
-          <p className="text-xl text-muted-foreground">LUCID Knowledge Base</p>
+        <div className="flex justify-center">
+          <img src="/ldkb.png?v=2" alt="LDKB — LUCID Knowledge Base" className="h-80" />
         </div>
 
         {/* Navigation Cards */}
-        <div className="grid md:grid-cols-2 gap-6 mt-12">
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
           {/* Documents Card */}
           <Link to="/library" className="group">
             <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
@@ -65,6 +64,66 @@ export default function LandingPage() {
             </Card>
           </Link>
 
+          {/* Open Problems Graph Card */}
+          <a href="/graph" className="group">
+            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
+              <CardHeader className="text-center pb-4">
+                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
+                  <Network className="h-12 w-12 text-primary" />
+                </div>
+                <CardTitle className="text-2xl">Open Problems Graph</CardTitle>
+                <CardDescription className="text-base">
+                  Interactive knowledge graph of ten open problems in low-dose radiation biology
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="text-center">
+                <p className="text-sm text-muted-foreground">
+                  Explore hypotheses, approaches, datasets, and LUCID Aims
+                </p>
+              </CardContent>
+            </Card>
+          </a>
+
+          {/* Gene Explorer Card */}
+          <Link to="/expression" className="group">
+            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
+              <CardHeader className="text-center pb-4">
+                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
+                  <BarChart3 className="h-12 w-12 text-primary" />
+                </div>
+                <CardTitle className="text-2xl">Gene Explorer</CardTitle>
+                <CardDescription className="text-base">
+                  Plot differential expression for any gene across studies
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="text-center">
+                <p className="text-sm text-muted-foreground">
+                  Search genes, compare timepoints, and export statistics
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          {/* Single-cell Card */}
+          <Link to="/single-cell" className="group">
+            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
+              <CardHeader className="text-center pb-4">
+                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
+                  <ScatterChart className="h-12 w-12 text-primary" />
+                </div>
+                <CardTitle className="text-2xl">Single Cell</CardTitle>
+                <CardDescription className="text-base">
+                  RPE1 Experiment 4 PARSE 3′ scRNA-seq, week 9, KO versus WT
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="text-center">
+                <p className="text-sm text-muted-foreground">
+                  Search genes and pathways across dose and cell-cycle phase
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
           {/* RAG Card */}
           {ragEnabled ? (
             <Link to="/rag" className="group">
@@ -76,7 +135,7 @@ export default function LandingPage() {
         </div>
 
         {/* Footer */}
-        <div className="text-center text-sm text-muted-foreground pt-8">
+        <div className="text-center text-sm text-muted-foreground pt-4">
           <p>Select an option above to get started</p>
         </div>
       </div>

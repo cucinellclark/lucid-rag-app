@@ -1,0 +1,385 @@
+import { useState, useCallback, useRef, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowLeft, ChevronDown, ChevronRight } from 'lucide-react'
+import GeneSearch from '@/components/GeneSearch'
+import DoseRateTable from '@/components/DoseRateTable'
+import ExpressionChart from '@/components/ExpressionChart'
+import ExpressionTable from '@/components/ExpressionTable'
+import PathwayBrowser, { type PathwayLibraryId } from '@/components/PathwayBrowser'
+import PathwayChart from '@/components/PathwayChart'
+import PathwayTable from '@/components/PathwayTable'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  fetchGeneAllStudies,
+  fetchPathwayAllStudies,
+  type AllStudiesExpressionResponse,
+  type AllStudiesPathwayResponse,
+} from '@/lib/api'
+import { compareDoses, doseRateFor } from '@/lib/doseRates'
+
+type Mode = 'gene' | 'pathway'
+
+function dosesIn(rows: { dose: string | null }[]): string[] {
+  return Array.from(new Set(rows.map((row) => row.dose).filter((dose): dose is string => Boolean(dose)))).sort(compareDoses)
+}
+
+interface StudySectionProps {
+  datasetId: string
+  studyName: string
+  cellType: string | null
+  rowCount: number
+  doses: string[]
+  doseRows: { dose: string | null }[]
+  expanded: boolean
+  onToggle: () => void
+  chart: ReactNode
+  table: ReactNode
+}
+
+function StudySection({
+  datasetId,
+  studyName,
+  cellType,
+  rowCount,
+  doses,
+  doseRows,
+  expanded,
+  onToggle,
+  chart,
+  table,
+}: StudySectionProps) {
+  return (
+    <div className="rounded-lg border bg-card overflow-hidden">
+      <button
+        onClick={onToggle}
+        className="w-full flex items-start gap-3 px-4 py-3 text-left
+                   hover:bg-muted/50 transition-colors"
+      >
+        {expanded ? (
+          <ChevronDown className="h-4 w-4 mt-1 text-muted-foreground shrink-0" />
+        ) : (
+          <ChevronRight className="h-4 w-4 mt-1 text-muted-foreground shrink-0" />
+        )}
+        <div className="flex-1 min-w-0">
+          <div>
+            <span className="font-medium">{studyName}</span>
+            {cellType && (
+              <span className="ml-2 text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                {cellType}
+              </span>
+            )}
+          </div>
+          {doses.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+              {doses.map((dose) => {
+                const rate = doseRateFor(datasetId, dose)
+                const code = rate.campaignCode ? `${rate.code} (${rate.campaignCode})` : rate.code
+                return (
+                  <span key={dose} className="whitespace-nowrap">
+                    <span className="font-mono text-foreground">{code}</span>
+                    {' '}pred {rate.predictedMgyPerH} · meas {rate.measuredMgyPerH}
+                  </span>
+                )
+              })}
+            </div>
+          )}
+        </div>
+        <span className="text-xs text-muted-foreground shrink-0">
+          {rowCount} rows
+        </span>
+      </button>
+
+      {expanded && (
+        <div className="border-t px-4 py-4">
+          <DoseRateTable datasetId={datasetId} rows={doseRows} />
+          <Tabs defaultValue="chart">
+            <TabsList>
+              <TabsTrigger value="chart">Chart</TabsTrigger>
+              <TabsTrigger value="table">Statistics</TabsTrigger>
+            </TabsList>
+            <TabsContent value="chart" className="mt-4">
+              {chart}
+            </TabsContent>
+            <TabsContent value="table" className="mt-4">
+              {table}
+            </TabsContent>
+          </Tabs>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function GeneExplorerPage() {
+  const [mode, setMode] = useState<Mode>('gene')
+  const [geneInput, setGeneInput] = useState('')
+  const [pathwayLibrary, setPathwayLibrary] = useState<PathwayLibraryId>('MSigDB_Hallmark_2020')
+  const [geneResult, setGeneResult] = useState<AllStudiesExpressionResponse | null>(null)
+  const [pathwayResult, setPathwayResult] = useState<AllStudiesPathwayResponse | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const pathwayRequest = useRef(0)
+
+  const selectMode = (next: Mode) => {
+    if (next === mode) return
+    setMode(next)
+    setError(null)
+    setExpanded({})
+  }
+
+  const doPlotGene = useCallback(async (gene?: string) => {
+    const g = (gene ?? geneInput).trim()
+    if (!g) return
+
+    setLoading(true)
+    setError(null)
+    setGeneResult(null)
+
+    try {
+      const data = await fetchGeneAllStudies(g)
+      setGeneResult(data)
+      setGeneInput(data.gene)
+      setExpanded({})
+    } catch (err: unknown) {
+      if (err instanceof Error) {
+        setError(err.message)
+      } else {
+        setError('An error occurred')
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [geneInput])
+
+  const doPlotPathway = useCallback(async (library: PathwayLibraryId, term: string) => {
+    const request = ++pathwayRequest.current
+    setLoading(true)
+    setError(null)
+    setPathwayResult(null)
+
+    try {
+      const data = await fetchPathwayAllStudies(library, term)
+      if (request !== pathwayRequest.current) return
+      setPathwayResult(data)
+      setExpanded({})
+    } catch (err: unknown) {
+      if (request !== pathwayRequest.current) return
+      if (err instanceof Error) {
+        setError(err.message)
+      } else {
+        setError('An error occurred')
+      }
+    } finally {
+      if (request === pathwayRequest.current) setLoading(false)
+    }
+  }, [])
+
+  const handleGeneSelect = useCallback((gene: string) => {
+    setGeneInput(gene)
+    setTimeout(() => doPlotGene(gene), 0)
+  }, [doPlotGene])
+
+  const handleLibraryChange = (library: PathwayLibraryId) => {
+    pathwayRequest.current += 1
+    setPathwayLibrary(library)
+    setPathwayResult(null)
+    setError(null)
+    setLoading(false)
+    setExpanded({})
+  }
+
+  const toggleExpanded = (datasetId: string) => {
+    setExpanded((prev) => ({ ...prev, [datasetId]: !prev[datasetId] }))
+  }
+
+  const resultCount = mode === 'gene' ? geneResult?.results.length : pathwayResult?.results.length
+  const resultLabel = mode === 'gene' ? geneResult?.gene : pathwayResult?.term
+  const datasetIds = mode === 'gene'
+    ? geneResult?.results.map((study) => study.dataset_id) ?? []
+    : pathwayResult?.results.map((study) => study.dataset_id) ?? []
+
+  const expandAll = () => {
+    const next: Record<string, boolean> = {}
+    datasetIds.forEach((id) => { next[id] = true })
+    setExpanded(next)
+  }
+
+  const collapseAll = () => {
+    setExpanded({})
+  }
+
+  const showingResult = mode === 'gene' ? geneResult : pathwayResult
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center gap-4">
+          <Link
+            to="/"
+            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Home
+          </Link>
+          <h1 className="text-xl font-semibold">Gene Explorer</h1>
+        </div>
+      </div>
+
+      <div className="max-w-6xl mx-auto px-4 py-6 space-y-6">
+        <div className="rounded-lg border bg-card p-4 space-y-3">
+          <div className="inline-flex rounded-md border border-input p-0.5" role="group" aria-label="Search mode">
+            {([
+              ['gene', 'Gene'],
+              ['pathway', 'Pathway'],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={mode === id}
+                onClick={() => selectMode(id)}
+                className={mode === id
+                  ? 'rounded-sm bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground'
+                  : 'rounded-sm px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground'}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {mode === 'gene' ? (
+            <div className="flex items-center gap-3">
+              <label className="text-sm font-medium text-foreground shrink-0">Gene:</label>
+              <GeneSearch
+                value={geneInput}
+                onChange={setGeneInput}
+                onSelect={handleGeneSelect}
+                onSubmit={() => doPlotGene()}
+              />
+            </div>
+          ) : (
+            <PathwayBrowser
+              library={pathwayLibrary}
+              selectedTerm={pathwayResult?.library === pathwayLibrary ? pathwayResult.term : null}
+              onLibraryChange={handleLibraryChange}
+              onSelect={doPlotPathway}
+            />
+          )}
+        </div>
+
+        {loading && (
+          <div className="flex items-center justify-center py-12">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+            <span className="ml-3 text-muted-foreground">
+              {mode === 'gene' ? 'Loading expression data...' : 'Loading pathway scores...'}
+            </span>
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-lg border border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30 p-4">
+            <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
+          </div>
+        )}
+
+        {showingResult && !loading && resultLabel && resultCount != null && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold">
+                {resultLabel} — {resultCount} {resultCount === 1 ? 'study' : 'studies'}
+              </h2>
+              <div className="flex gap-2">
+                <button
+                  onClick={expandAll}
+                  className="rounded-md border border-input bg-background px-3 py-1.5 text-xs
+                             font-medium hover:bg-accent hover:text-accent-foreground transition-colors"
+                >
+                  Expand All
+                </button>
+                <button
+                  onClick={collapseAll}
+                  className="rounded-md border border-input bg-background px-3 py-1.5 text-xs
+                             font-medium hover:bg-accent hover:text-accent-foreground transition-colors"
+                >
+                  Collapse All
+                </button>
+              </div>
+            </div>
+
+            {mode === 'gene' && geneResult?.results.map((studyResult) => (
+              <StudySection
+                key={studyResult.dataset_id}
+                datasetId={studyResult.dataset_id}
+                studyName={studyResult.study_name}
+                cellType={studyResult.cell_type}
+                rowCount={studyResult.rows.length}
+                doses={dosesIn(studyResult.rows)}
+                doseRows={studyResult.rows}
+                expanded={expanded[studyResult.dataset_id] ?? false}
+                onToggle={() => toggleExpanded(studyResult.dataset_id)}
+                chart={
+                  <ExpressionChart
+                    rows={studyResult.rows}
+                    gene={studyResult.gene}
+                    datasetId={studyResult.dataset_id}
+                    xAxis={studyResult.x_axis}
+                    grouping={studyResult.grouping}
+                  />
+                }
+                table={
+                  <ExpressionTable
+                    rows={studyResult.rows}
+                    gene={studyResult.gene}
+                    datasetId={studyResult.dataset_id}
+                  />
+                }
+              />
+            ))}
+
+            {mode === 'pathway' && pathwayResult?.results.map((studyResult) => (
+              <StudySection
+                key={studyResult.dataset_id}
+                datasetId={studyResult.dataset_id}
+                studyName={studyResult.study_name}
+                cellType={studyResult.cell_type}
+                rowCount={studyResult.rows.length}
+                doses={dosesIn(studyResult.rows)}
+                doseRows={studyResult.rows}
+                expanded={expanded[studyResult.dataset_id] ?? false}
+                onToggle={() => toggleExpanded(studyResult.dataset_id)}
+                chart={
+                  <PathwayChart
+                    rows={studyResult.rows}
+                    term={pathwayResult.term}
+                    datasetId={studyResult.dataset_id}
+                  />
+                }
+                table={
+                  <PathwayTable
+                    rows={studyResult.rows}
+                    term={pathwayResult.term}
+                    datasetId={studyResult.dataset_id}
+                  />
+                }
+              />
+            ))}
+          </div>
+        )}
+
+        {!showingResult && !loading && !error && mode === 'gene' && (
+          <div className="text-center py-16 text-muted-foreground">
+            <p className="text-lg">Search for a gene to view differential expression across all studies</p>
+            <p className="text-sm mt-2">
+              Try genes like <strong>VIM</strong>, <strong>TP53</strong>, <strong>CDKN1A</strong>, or <strong>GAPDH</strong>
+            </p>
+          </div>
+        )}
+
+        {!showingResult && !loading && !error && mode === 'pathway' && (
+          <div className="text-center py-6 text-muted-foreground">
+            <p>Select a gene set to view enrichment across all studies</p>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

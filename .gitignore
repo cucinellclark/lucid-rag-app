@@ -24,6 +24,8 @@ uv.lock
 
 # Data / corpus
 corpus/
+data/*.db
+data/*.sqlite
 
 # Runtime logs
 logs/

@@ -2,6 +2,8 @@ import { Routes, Route } from 'react-router-dom'
 import LandingPage from '@/pages/LandingPage'
 import DocumentsPage from '@/pages/DocumentsPage'
 import RagPage from '@/pages/RagPage'
+import GeneExplorerPage from '@/pages/GeneExplorerPage'
+import SingleCellPage from '@/pages/SingleCellPage'
 import LoginPage from '@/pages/LoginPage'
 import { useAuth } from '@/hooks/useAuth'
 
@@ -22,6 +24,8 @@ export default function App() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/library" element={<DocumentsPage />} />
       <Route path="/rag" element={<RagPage />} />
+      <Route path="/expression" element={<GeneExplorerPage />} />
+      <Route path="/single-cell" element={<SingleCellPage />} />
     </Routes>
   )
 }

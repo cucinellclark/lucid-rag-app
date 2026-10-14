@@ -5,19 +5,19 @@
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
 
-echo "Starting LDKB services in background..."
+echo "Starting LDKB (DEV) services in background..."
 
 # Create logs directory
 mkdir -p logs
 
 # Start backend (without reload for faster startup)
-echo "Starting FastAPI backend on port 8000..."
-uv run uvicorn lucid_rag.app.main:app --port 8000 --host 0.0.0.0 > logs/backend.log 2>&1 &
+echo "Starting FastAPI backend on port 8040..."
+uv run uvicorn lucid_rag.app.main:app --port 8040 --host 0.0.0.0 > logs/backend.log 2>&1 &
 BACKEND_PID=$!
 echo "Backend started (PID: $BACKEND_PID)"
 
 # Start frontend
-echo "Starting React frontend on port 12001..."
+echo "Starting React frontend on port 8080..."
 cd frontend
 npm run dev > ../logs/frontend.log 2>&1 &
 FRONTEND_PID=$!
@@ -29,10 +29,10 @@ echo $BACKEND_PID > logs/backend.pid
 echo $FRONTEND_PID > logs/frontend.pid
 
 echo ""
-echo "✓ LDKB started successfully!"
+echo "✓ LDKB (DEV) started successfully!"
 echo ""
-echo "Access at: http://localhost:12001"
-echo "API docs:  http://localhost:8000/docs"
+echo "Access at: http://localhost:8080"
+echo "API docs:  http://localhost:8040/docs"
 echo ""
 echo "To stop: ./stop.sh"
 echo "View logs: tail -f logs/backend.log logs/frontend.log"
