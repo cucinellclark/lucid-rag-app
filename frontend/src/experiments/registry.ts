@@ -38,6 +38,10 @@ export interface Experiment {
   cellPaintingSet?: string
   /** Extra pages shown as tabs after the Overview. */
   pages?: ExperimentPage[]
+  /** Hypothesis ids (from public/hypotheses.json) this post is evidence for.
+      Curated by hand; the site never infers these. Checked by
+      scripts/build_hypotheses.py. */
+  hypotheses?: string[]
 }
 
 export interface ExperimentPage {

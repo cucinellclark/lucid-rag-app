@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Home } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 
 import {
   PromptInput,
@@ -11,7 +10,6 @@ import {
   type PromptInputMessage,
 } from '@/components/ai-elements/prompt-input'
 import { ResultCard } from '@/components/ResultCard'
-import { Button } from '@/components/ui/button'
 import {
   fetchStats,
   generateAnswerStream,
@@ -36,6 +34,14 @@ export default function RagPage() {
     fetchStats(ac.signal).then(setStats)
     return () => ac.abort()
   }, [])
+
+  // "Ask about this" on hypothesis pages and the home prompt link here with ?q=.
+  const [searchParams] = useSearchParams()
+  const linkedQuery = searchParams.get('q')
+  useEffect(() => {
+    if (linkedQuery) void handleSubmit({ text: linkedQuery, files: [] })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedQuery])
 
   async function handleSubmit(message: PromptInputMessage) {
     const query = message.text.trim()
@@ -86,7 +92,7 @@ export default function RagPage() {
   const chunkCount = stats?.vector.available ? stats.vector.count : null
 
   return (
-    <div className="mx-auto min-h-screen max-w-3xl px-4 py-10">
+    <div className="mx-auto max-w-3xl px-4 py-10">
       <header className="mb-6">
         <div className="flex items-center justify-between">
           <div>
@@ -100,11 +106,6 @@ export default function RagPage() {
               </p>
             )}
           </div>
-          <Link to="/">
-            <Button variant="ghost" size="icon">
-              <Home className="h-5 w-5" />
-            </Button>
-          </Link>
         </div>
       </header>
 

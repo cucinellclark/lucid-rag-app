@@ -44,7 +44,7 @@ export default function DocumentsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-[60vh] flex items-center justify-center">
         <div className="text-center space-y-2">
           <FileText className="h-12 w-12 mx-auto text-muted-foreground animate-pulse" />
           <p className="text-muted-foreground">Loading documents...</p>
@@ -55,7 +55,7 @@ export default function DocumentsPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
+      <div className="min-h-[60vh] flex items-center justify-center p-4">
         <div className="text-center space-y-4 max-w-md">
           <div className="text-destructive text-sm">
             Failed to load documents: {error}
@@ -73,7 +73,7 @@ export default function DocumentsPage() {
 
   if (!catalog || catalog.categories.length === 0) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
+      <div className="min-h-[60vh] flex items-center justify-center p-4">
         <div className="text-center space-y-4">
           <p className="text-muted-foreground">No documents available.</p>
           <Link to="/">
@@ -88,9 +88,9 @@ export default function DocumentsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="bg-background">
       {/* Header */}
-      <header className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-10">
+      <header className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-12 z-10">
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div>
@@ -99,11 +99,6 @@ export default function DocumentsPage() {
                 Browse scientific papers, reports, and documentation
               </p>
             </div>
-            <Link to="/">
-              <Button variant="ghost" size="icon">
-                <Home className="h-5 w-5" />
-              </Button>
-            </Link>
           </div>
         </div>
       </header>

@@ -1,204 +1,127 @@
-import { Link } from 'react-router-dom'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { FileText, Search, Network, BarChart3, ScatterChart, Dna, Microscope, FlaskConical } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowRight, BarChart3, Dna, FileText, FlaskConical, Microscope, ScatterChart, Search } from 'lucide-react'
+import HypothesisMap from '@/components/hypotheses/HypothesisMap'
+import { Spinner } from '@/components/ui/spinner'
 import { useConfig } from '@/hooks/useConfig'
+import { TYPE_META, linked, ofType, splitLabel, useHypothesisGraph } from '@/lib/hypotheses'
+
+const TOOLS = [
+  { to: '/expression', label: 'Gene Explorer', hint: 'Bulk RNA-seq by gene or pathway', icon: BarChart3 },
+  { to: '/single-cell', label: 'Single Cell', hint: 'RPE1 Exp 4 scRNA-seq, week 9', icon: ScatterChart },
+  { to: '/mutations', label: 'DNA Mutations', hint: 'RPE1 SNP and indel counts', icon: Dna },
+  { to: '/cellpainting', label: 'Cell Painting', hint: 'H2AX and 53BP1 nuclei', icon: Microscope },
+  { to: '/experiments', label: 'Experiments', hint: 'Write-ups and joined analyses', icon: FlaskConical },
+  { to: '/library', label: 'Library', hint: 'Papers, reports, open problems', icon: FileText },
+]
 
 export default function LandingPage() {
   const config = useConfig()
   const ragEnabled = config?.ragEnabled ?? true
-
-  const ragCard = (
-    <Card className={`h-full transition-all ${ragEnabled ? 'hover:shadow-lg hover:border-primary/50 cursor-pointer' : 'opacity-60 cursor-default'}`}>
-      <CardHeader className="text-center pb-4">
-        <div className={`mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit ${ragEnabled ? 'group-hover:bg-primary/20' : ''} transition-colors`}>
-          <Search className="h-12 w-12 text-primary" />
-        </div>
-        <CardTitle className="text-2xl">
-          LUCID RAG
-          {!ragEnabled && (
-            <Badge variant="secondary" className="ml-2 align-middle text-xs">
-              Coming Soon
-            </Badge>
-          )}
-        </CardTitle>
-        <CardDescription className="text-base">
-          AI-powered search and question answering
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="text-center">
-        <p className="text-sm text-muted-foreground">
-          Search the knowledge base with intelligent retrieval
-        </p>
-      </CardContent>
-    </Card>
-  )
+  const navigate = useNavigate()
+  const [q, setQ] = useState('')
+  const { graph, error } = useHypothesisGraph()
 
   return (
-    <div className="min-h-screen flex flex-col items-center bg-gradient-to-b from-background to-muted/20 pt-2 px-4 pb-4">
-      <div className="w-full max-w-4xl space-y-2">
-        {/* Header */}
-        <div className="flex justify-center">
-          <img src="/ldkb.png?v=2" alt="LDKB — LUCID Knowledge Base" className="h-80" />
+    <main className="mx-auto max-w-7xl px-4 pb-10 pt-6">
+      {/* Chat prompt: submits to /rag until /chat exists (INTERFACE_PLAN.md, Phase 2). */}
+      <form
+        className="mx-auto max-w-2xl"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (q.trim()) navigate(`/rag?q=${encodeURIComponent(q.trim())}`)
+        }}
+      >
+        <h1 className="mb-3 text-center text-2xl font-semibold tracking-tight">LUCID Knowledge Base</h1>
+        <div className="flex items-center gap-2 rounded-xl border bg-background px-3 py-2 shadow-sm focus-within:ring-2 focus-within:ring-ring/40">
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            disabled={!ragEnabled}
+            placeholder={ragEnabled ? 'Ask about low-dose radiation biology, the hypotheses, or the data…' : 'Search is coming soon'}
+            aria-label="Ask a question"
+            className="h-9 flex-1 bg-transparent text-sm outline-none disabled:cursor-not-allowed"
+          />
+          <button
+            type="submit"
+            disabled={!ragEnabled || !q.trim()}
+            className="rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40"
+          >
+            Ask
+          </button>
         </div>
+      </form>
 
-        {/* Navigation Cards */}
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {/* Documents Card */}
-          <Link to="/library" className="group">
-            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
-              <CardHeader className="text-center pb-4">
-                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
-                  <FileText className="h-12 w-12 text-primary" />
-                </div>
-                <CardTitle className="text-2xl">LUCID Library</CardTitle>
-                <CardDescription className="text-base">
-                  Browse scientific papers, program reports, and open problems
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-center">
-                <p className="text-sm text-muted-foreground">
-                  Access organized documentation and research materials
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
-          {/* Open Problems Graph Card */}
-          <a href="/graph" className="group">
-            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
-              <CardHeader className="text-center pb-4">
-                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
-                  <Network className="h-12 w-12 text-primary" />
-                </div>
-                <CardTitle className="text-2xl">Open Problems Graph</CardTitle>
-                <CardDescription className="text-base">
-                  Interactive knowledge graph of ten open problems in low-dose radiation biology
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-center">
-                <p className="text-sm text-muted-foreground">
-                  Explore hypotheses, approaches, datasets, and LUCID Aims
-                </p>
-              </CardContent>
-            </Card>
-          </a>
-
-          {/* Experiments Card */}
-          <Link to="/experiments" className="group">
-            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
-              <CardHeader className="text-center pb-4">
-                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
-                  <FlaskConical className="h-12 w-12 text-primary" />
-                </div>
-                <CardTitle className="text-2xl">Experiments</CardTitle>
-                <CardDescription className="text-base">
-                  Write-ups of each experiment and the analyses that join them
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-center">
-                <p className="text-sm text-muted-foreground">
-                  RPE1 experiments 1–4 and Recovery, plus HUVEC and Fibroblast
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
-          {/* Gene Explorer Card */}
-          <Link to="/expression" className="group">
-            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
-              <CardHeader className="text-center pb-4">
-                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
-                  <BarChart3 className="h-12 w-12 text-primary" />
-                </div>
-                <CardTitle className="text-2xl">Gene Explorer</CardTitle>
-                <CardDescription className="text-base">
-                  Plot differential expression for any gene across studies
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-center">
-                <p className="text-sm text-muted-foreground">
-                  Search genes, compare timepoints, and export statistics
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
-          {/* Single-cell Card */}
-          <Link to="/single-cell" className="group">
-            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
-              <CardHeader className="text-center pb-4">
-                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
-                  <ScatterChart className="h-12 w-12 text-primary" />
-                </div>
-                <CardTitle className="text-2xl">Single Cell</CardTitle>
-                <CardDescription className="text-base">
-                  RPE1 Experiment 4 PARSE 3′ scRNA-seq, week 9, KO versus WT
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-center">
-                <p className="text-sm text-muted-foreground">
-                  Search genes and pathways across dose and cell-cycle phase
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
-          {/* DNA mutations Card */}
-          <Link to="/mutations" className="group">
-            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
-              <CardHeader className="text-center pb-4">
-                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
-                  <Dna className="h-12 w-12 text-primary" />
-                </div>
-                <CardTitle className="text-2xl">DNA Mutations</CardTitle>
-                <CardDescription className="text-base">
-                  Four-experiment RPE1 mutation counts by week
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-center">
-                <p className="text-sm text-muted-foreground">
-                  SNP and indel bars for experiments 1–4, with the library table
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
-          {/* Cell Painting Card */}
-          <Link to="/cellpainting" className="group">
-            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
-              <CardHeader className="text-center pb-4">
-                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
-                  <Microscope className="h-12 w-12 text-primary" />
-                </div>
-                <CardTitle className="text-2xl">Cell Painting</CardTitle>
-                <CardDescription className="text-base">
-                  Label H2AX nuclei as pan-nuclear or punctate
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-center">
-                <p className="text-sm text-muted-foreground">
-                  September 2026 RPE-1 dose plates, plate 3 H2AX and 53BP1
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
-          {/* RAG Card */}
-          {ragEnabled ? (
-            <Link to="/rag" className="group">
-              {ragCard}
+      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <section aria-label="Hypotheses">
+          <div className="mb-2 flex items-baseline justify-between">
+            <h2 className="text-base font-semibold">Hypotheses</h2>
+            <Link to="/hypotheses" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+              Explore the map <ArrowRight className="h-3.5 w-3.5" />
             </Link>
-          ) : (
-            <div>{ragCard}</div>
-          )}
-        </div>
+          </div>
+          <div className="rounded-xl border bg-card p-2">
+            {error && <p className="p-4 text-sm text-destructive">{error}</p>}
+            {!graph && !error && (
+              <div className="flex justify-center py-24">
+                <Spinner />
+              </div>
+            )}
+            {graph && <HypothesisMap graph={graph} compact />}
+          </div>
+        </section>
 
-        {/* Footer */}
-        <div className="text-center text-sm text-muted-foreground pt-4">
-          <p>Select an option above to get started</p>
-        </div>
+        <aside className="space-y-8 lg:pt-8">
+          {graph && (
+            <section aria-label="Aims">
+              <h2 className="mb-3 text-base font-semibold">Aims and their rival hypotheses</h2>
+              <ul className="space-y-3">
+                {ofType(graph, 'aim').map((aim) => (
+                  <li key={aim.id}>
+                    <Link to={`/hypotheses/${aim.id}`} className="text-sm font-medium hover:underline" style={{ color: TYPE_META.aim.color }}>
+                      {aim.label}
+                    </Link>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {linked(graph, aim.id, 'has_hypothesis', true).map((h) => {
+                        const [code, name] = splitLabel(h.label)
+                        return (
+                          <Link
+                            key={h.id}
+                            to={`/hypotheses/${h.id}`}
+                            title={name}
+                            className="rounded-full px-2 py-0.5 text-xs font-medium text-white hover:opacity-80"
+                            style={{ background: TYPE_META.phyp.color }}
+                          >
+                            {code}
+                          </Link>
+                        )
+                      })}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section aria-label="Data and resources">
+            <h2 className="mb-3 text-base font-semibold">Data and resources</h2>
+            <ul className="divide-y rounded-lg border">
+              {TOOLS.map(({ to, label, hint, icon: Icon }) => (
+                <li key={to}>
+                  <Link to={to} className="group flex items-center gap-3 px-3 py-2.5 hover:bg-muted/50">
+                    <Icon className="h-4 w-4 shrink-0 text-primary" />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium group-hover:underline">{label}</span>
+                      <span className="block text-xs text-muted-foreground">{hint}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </aside>
       </div>
-    </div>
+    </main>
   )
 }

@@ -1,6 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
 import MutationChart from '@/components/MutationChart'
 import MutationTable from '@/components/MutationTable'
 import { fetchRpe1Mutations, type MutationsResponse } from '@/lib/api'
@@ -21,16 +19,9 @@ export default function DnaMutationsPage() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="bg-background">
       <div className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="max-w-[88rem] mx-auto px-4 py-3 flex items-center gap-4">
-          <Link
-            to="/"
-            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Home
-          </Link>
           <h1 className="text-xl font-semibold">RPE1 DNA mutations</h1>
         </div>
       </div>

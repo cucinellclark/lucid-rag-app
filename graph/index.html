@@ -851,4 +851,12 @@ window.addEventListener("resize", ()=>{
 refreshDom();
 applyView();
 tick();
+
+// ---------- deep link: /graph#<node id> opens that node ----------
+function jumpToHash(){
+  const id = decodeURIComponent(location.hash.slice(1));
+  if(id && nodesById.has(id)) requestAnimationFrame(()=> jumpTo(id));
+}
+window.addEventListener("hashchange", jumpToHash);
+jumpToHash();
 </script>

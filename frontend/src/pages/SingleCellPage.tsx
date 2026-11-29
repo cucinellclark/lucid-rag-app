@@ -1,6 +1,4 @@
 import { useCallback, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
 import GeneSearch from '@/components/GeneSearch'
 import ScrnaOverview from '@/components/ScrnaOverview'
 import ScrnaPathwayBrowser from '@/components/ScrnaPathwayBrowser'
@@ -105,16 +103,9 @@ export default function SingleCellPage() {
     pathwayResult.source === source
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="bg-background">
       <div className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center gap-4">
-          <Link
-            to="/"
-            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Home
-          </Link>
           <h1 className="text-xl font-semibold">RPE1 Experiment 4 — Single Cell</h1>
         </div>
       </div>
