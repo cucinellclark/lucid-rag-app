@@ -19,10 +19,13 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response as StarletteResponse
 
+from lucid_rag.app.cellpainting import close_db as close_cellpainting_db
+from lucid_rag.app.cellpainting import router as cellpainting_router
 from lucid_rag.app.config import get_settings
 from lucid_rag.app.expression import close_db as close_expression_db
 from lucid_rag.app.expression import router as expression_router
 from lucid_rag.app.logging_config import setup_logging
+from lucid_rag.app.mutations import router as mutations_router
 from lucid_rag.app.pathway import close_db as close_pathway_db
 from lucid_rag.app.pathway import router as pathway_router
 from lucid_rag.app.proxy import router as proxy_router
@@ -80,6 +83,7 @@ async def _unhandled_exception(request: Request, exc: Exception) -> JSONResponse
 
 @app.on_event("shutdown")
 async def shutdown_event() -> None:
+    await close_cellpainting_db()
     await close_scrna_db()
     await close_pathway_db()
     await close_expression_db()
@@ -115,6 +119,12 @@ app.include_router(expression_router)
 
 # RPE1 Experiment 4 single-cell contrasts. Registered before the SPA catch-all.
 app.include_router(scrna_router)
+
+# Four-experiment RPE1 DNA mutation counts. Registered before the SPA catch-all.
+app.include_router(mutations_router)
+
+# Cell Painting nucleus labels. Registered before the SPA catch-all.
+app.include_router(cellpainting_router)
 
 
 # ---------------------------------------------------------------------------

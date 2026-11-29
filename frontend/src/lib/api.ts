@@ -464,6 +464,158 @@ export async function fetchScrnaPathway(
   return await res.json()
 }
 
+// ---------------------------------------------------------------------------
+// Four-experiment RPE1 DNA mutation counts
+// ---------------------------------------------------------------------------
+export interface MutationLibrary {
+  experiment: number
+  sample: string
+  dose: string
+  week: number
+  replicate: string | null
+  genotype: string
+  nick_genotype: string
+  contaminated: boolean
+  n_controls: number
+  n_snp: number
+  n_indel: number
+  n_large_indel: number
+  n_bnd_final: number
+  n_bnd_filtered: number
+  median_vaf: number | null
+  median_dp: number | null
+}
+
+export interface MissingLibrary {
+  experiment: number
+  sample: string
+  dose: string
+  week: number
+  reason: string
+}
+
+export interface MutationsResponse {
+  libraries: MutationLibrary[]
+  missing: MissingLibrary[]
+}
+
+export async function fetchRpe1Mutations(signal?: AbortSignal): Promise<MutationsResponse> {
+  const res = await fetch('/api/mutations/rpe1', { signal })
+  if (!res.ok) {
+    let detail = `Failed to fetch mutation counts (${res.status})`
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = String(body.detail)
+    } catch { /* ignore */ }
+    throw new Error(detail)
+  }
+  return await res.json()
+}
+
+// ---------------------------------------------------------------------------
+// Cell Painting 53BP1 classification
+// ---------------------------------------------------------------------------
+export type CellPaintingLabel = 'pan-nuclear' | 'punctate' | 'unsure'
+
+export interface CellPaintingSummary {
+  total: number
+  unlabeled: number
+  by_label: {
+    'pan-nuclear': number
+    punctate: number
+    unsure: number
+  }
+}
+
+export interface CellPaintingQueue {
+  cell_ids: string[]
+  total: number
+  labeled: number
+  unlabeled: number
+}
+
+export interface CellPaintingNucleus {
+  cell_id: string
+  plate: string
+  well_name: string
+  dilution: string
+  compound: string
+  concentration: number
+  label: CellPaintingLabel | null
+}
+
+export interface CellPaintingAnnotation {
+  cell_id: string
+  label: CellPaintingLabel
+  updated_at: string
+}
+
+async function cellPaintingError(res: Response, fallback: string): Promise<never> {
+  let detail = fallback
+  try {
+    const body = await res.json()
+    if (body?.detail) detail = String(body.detail)
+  } catch { /* non-JSON body */ }
+  throw new Error(detail)
+}
+
+export async function fetchCellPaintingSummary(signal?: AbortSignal): Promise<CellPaintingSummary> {
+  const res = await fetch('/api/cellpainting/summary', { signal })
+  if (!res.ok) await cellPaintingError(res, `Failed to fetch Cell Painting summary (${res.status})`)
+  return await res.json()
+}
+
+export async function fetchCellPaintingQueue(
+  query: {
+    dilution?: string
+    compound?: string
+    status?: string
+    offset?: number
+    limit?: number
+    minH2ax?: number
+  },
+  signal?: AbortSignal,
+): Promise<CellPaintingQueue> {
+  const params = new URLSearchParams()
+  if (query.dilution) params.set('dilution', query.dilution)
+  if (query.compound) params.set('compound', query.compound)
+  if (query.status) params.set('status', query.status)
+  if (query.offset != null) params.set('offset', String(query.offset))
+  if (query.limit != null) params.set('limit', String(query.limit))
+  if (query.minH2ax != null) params.set('min_h2ax', String(query.minH2ax))
+  const res = await fetch(`/api/cellpainting/queue?${params}`, { signal })
+  if (!res.ok) await cellPaintingError(res, `Failed to fetch the nucleus queue (${res.status})`)
+  return await res.json()
+}
+
+export async function fetchCellPaintingNucleus(
+  cellId: string,
+  signal?: AbortSignal,
+): Promise<CellPaintingNucleus> {
+  const res = await fetch(`/api/cellpainting/nuclei/${encodeURIComponent(cellId)}`, { signal })
+  if (!res.ok) await cellPaintingError(res, `Failed to fetch nucleus (${res.status})`)
+  return await res.json()
+}
+
+export function cellPaintingImageUrl(cellId: string, channel: 'h2ax' | '53bp1'): string {
+  return `/api/cellpainting/nuclei/${encodeURIComponent(cellId)}/image?channel=${channel}`
+}
+
+export async function putCellPaintingAnnotation(
+  cellId: string,
+  label: CellPaintingLabel,
+  signal?: AbortSignal,
+): Promise<CellPaintingAnnotation> {
+  const res = await fetch(`/api/cellpainting/nuclei/${encodeURIComponent(cellId)}/annotation`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label }),
+    signal,
+  })
+  if (!res.ok) await cellPaintingError(res, `Failed to save the label (${res.status})`)
+  return await res.json()
+}
+
 export async function fetchDocumentsCatalog(signal?: AbortSignal): Promise<DocumentsCatalog> {
   const res = await fetch('/api/documents', { signal })
   if (!res.ok) {

@@ -4,6 +4,11 @@ import DocumentsPage from '@/pages/DocumentsPage'
 import RagPage from '@/pages/RagPage'
 import GeneExplorerPage from '@/pages/GeneExplorerPage'
 import SingleCellPage from '@/pages/SingleCellPage'
+import DnaMutationsPage from '@/pages/DnaMutationsPage'
+import CellPaintingPage from '@/pages/CellPaintingPage'
+import CellPaintingClassifyPage from '@/pages/CellPaintingClassifyPage'
+import ExperimentsPage from '@/pages/ExperimentsPage'
+import ExperimentPostPage from '@/pages/ExperimentPostPage'
 import LoginPage from '@/pages/LoginPage'
 import { useAuth } from '@/hooks/useAuth'
 
@@ -24,8 +29,14 @@ export default function App() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/library" element={<DocumentsPage />} />
       <Route path="/rag" element={<RagPage />} />
+      <Route path="/experiments" element={<ExperimentsPage />} />
+      <Route path="/experiments/:slug" element={<ExperimentPostPage />} />
+      <Route path="/experiments/:slug/:page" element={<ExperimentPostPage />} />
       <Route path="/expression" element={<GeneExplorerPage />} />
       <Route path="/single-cell" element={<SingleCellPage />} />
+      <Route path="/mutations" element={<DnaMutationsPage />} />
+      <Route path="/cellpainting" element={<CellPaintingPage />} />
+      <Route path="/cellpainting/53bp1" element={<CellPaintingClassifyPage />} />
     </Routes>
   )
 }

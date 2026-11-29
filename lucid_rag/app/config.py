@@ -68,6 +68,16 @@ class Settings(BaseSettings):
     # expression and pathway databases.
     scrna_db_path: str = "data/lucid_scrna.db"
 
+    # Four-experiment RPE1 DNA mutation counts. A TSV, not a database.
+    mutation_counts_path: str = "data/mutations/all_experiments_mutation_counts.tsv"
+
+    # Cell Painting dose plates. The results directory is read-only NFS data.
+    # Annotations live in a separate writable database, not lucid_expression.db.
+    cellpainting_results_dir: str = (
+        "/nfs/ml_lab/projects/ml_lab/LUCID/CellPainting/analysis/results_doseplates_v1"
+    )
+    cellpainting_db_path: str = "data/cellpainting_annotations.db"
+
     # Logging verbosity (DEBUG, INFO, WARNING, ERROR).
     log_level: str = "INFO"
 
@@ -98,6 +108,18 @@ class Settings(BaseSettings):
     @property
     def scrna_db_path_abs(self) -> Path:
         return self._abs(self.scrna_db_path)
+
+    @property
+    def mutation_counts_path_abs(self) -> Path:
+        return self._abs(self.mutation_counts_path)
+
+    @property
+    def cellpainting_results_dir_abs(self) -> Path:
+        return self._abs(self.cellpainting_results_dir)
+
+    @property
+    def cellpainting_db_path_abs(self) -> Path:
+        return self._abs(self.cellpainting_db_path)
 
     @property
     def cors_origin_list(self) -> list[str]:

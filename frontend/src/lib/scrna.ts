@@ -1,6 +1,8 @@
-/** Week-9 single-cell well labels. These are not the bulk dA–dJ dose-rate codes. */
-
-export const SCRNA_DOSES = ['0', 'A', 'B', 'C', 'D', 'E'] as const
+/**
+ * Week-9 single-cell doses with a KO-versus-WT contrast: 0, 0.003, 0.03, 0.3 Gy.
+ * Samples use the corrected well map; the WT cultures at 3 and 6 Gy were knockout.
+ */
+export const SCRNA_DOSES = ['0', 'A', 'B', 'C'] as const
 
 export const SCRNA_PHASES = [
   { id: 'G1', label: 'G1', color: '#2563eb' },
@@ -8,10 +10,10 @@ export const SCRNA_PHASES = [
   { id: 'G2M', label: 'G2/M', color: '#059669' },
 ] as const
 
-const MIXED_DOSES = new Set<string>(['0', 'D', 'E'])
+const DOSE_GY: Record<string, string> = { '0': '0 Gy', A: '0.003 Gy', B: '0.03 Gy', C: '0.3 Gy' }
 
 export function scrnaDoseTick(dose: string): string {
-  return MIXED_DOSES.has(dose) ? `${dose}*` : dose
+  return DOSE_GY[dose] ?? dose
 }
 
 export function scrnaPhaseLabel(phase: string): string {

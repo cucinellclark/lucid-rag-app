@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { FileText, Search, Network, BarChart3, ScatterChart } from 'lucide-react'
+import { FileText, Search, Network, BarChart3, ScatterChart, Dna, Microscope, FlaskConical } from 'lucide-react'
 import { useConfig } from '@/hooks/useConfig'
 
 export default function LandingPage() {
@@ -84,6 +84,26 @@ export default function LandingPage() {
             </Card>
           </a>
 
+          {/* Experiments Card */}
+          <Link to="/experiments" className="group">
+            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
+              <CardHeader className="text-center pb-4">
+                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
+                  <FlaskConical className="h-12 w-12 text-primary" />
+                </div>
+                <CardTitle className="text-2xl">Experiments</CardTitle>
+                <CardDescription className="text-base">
+                  Write-ups of each experiment and the analyses that join them
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="text-center">
+                <p className="text-sm text-muted-foreground">
+                  RPE1 experiments 1–4 and Recovery, plus HUVEC and Fibroblast
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
           {/* Gene Explorer Card */}
           <Link to="/expression" className="group">
             <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
@@ -119,6 +139,46 @@ export default function LandingPage() {
               <CardContent className="text-center">
                 <p className="text-sm text-muted-foreground">
                   Search genes and pathways across dose and cell-cycle phase
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          {/* DNA mutations Card */}
+          <Link to="/mutations" className="group">
+            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
+              <CardHeader className="text-center pb-4">
+                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
+                  <Dna className="h-12 w-12 text-primary" />
+                </div>
+                <CardTitle className="text-2xl">DNA Mutations</CardTitle>
+                <CardDescription className="text-base">
+                  Four-experiment RPE1 mutation counts by week
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="text-center">
+                <p className="text-sm text-muted-foreground">
+                  SNP and indel bars for experiments 1–4, with the library table
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          {/* Cell Painting Card */}
+          <Link to="/cellpainting" className="group">
+            <Card className="h-full transition-all hover:shadow-lg hover:border-primary/50 cursor-pointer">
+              <CardHeader className="text-center pb-4">
+                <div className="mx-auto mb-4 p-4 rounded-full bg-primary/10 w-fit group-hover:bg-primary/20 transition-colors">
+                  <Microscope className="h-12 w-12 text-primary" />
+                </div>
+                <CardTitle className="text-2xl">Cell Painting</CardTitle>
+                <CardDescription className="text-base">
+                  Label H2AX nuclei as pan-nuclear or punctate
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="text-center">
+                <p className="text-sm text-muted-foreground">
+                  September 2026 RPE-1 dose plates, plate 3 H2AX and 53BP1
                 </p>
               </CardContent>
             </Card>

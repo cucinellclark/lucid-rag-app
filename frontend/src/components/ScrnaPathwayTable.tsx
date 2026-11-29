@@ -137,7 +137,7 @@ export default function ScrnaPathwayTable({ pathway, rows, abc }: Props) {
         That test does not use the cell-level Wilcoxon p-values.
         {abc
           ? ' This table is one score per phase.'
-          : ' Doses 0, D, and E are mixed wells. Doses A, B, and C are the clean contrasts.'}
+          : ' Doses are 0, 0.003, 0.03, and 0.3 Gy.'}
         {' '}{rows.length} rows.
       </p>
     </div>

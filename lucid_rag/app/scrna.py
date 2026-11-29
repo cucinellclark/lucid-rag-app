@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/scrna", tags=["scrna"])
 
-DOSES = ("0", "A", "B", "C", "D", "E")
+DOSES = ("0", "A", "B", "C")
 PHASES = ("G1", "S", "G2M")
 COLLECTIONS = ("hallmark", "reactome", "go_bp")
 SOURCES = ("contrast", "abc")
