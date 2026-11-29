@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" width="760" height="300" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">The p53 to p21 to DREAM pathway and what this page measures</title>
+  <desc id="d">DNA damage activates p53. p53 induces p21. p21 engages the DREAM complex, which switches off division genes. In the knockout, p21 is missing. The page measures p53 target genes and DREAM target genes in each cell and asks how tightly the second follows the first.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#52514e"/>
+    </marker>
+  </defs>
+  <rect width="760" height="300" fill="#fcfcfb"/>
+
+  <!-- chain -->
+  <g font-size="13" text-anchor="middle" fill="#0b0b0b">
+    <rect x="10" y="60" width="120" height="56" rx="8" fill="#f0efec"/>
+    <text x="70" y="84">DNA damage</text>
+    <text x="70" y="102" font-size="11" fill="#52514e">chronic irradiation</text>
+
+    <rect x="170" y="60" width="110" height="56" rx="8" fill="#f0efec"/>
+    <text x="225" y="93" font-weight="600">p53</text>
+
+    <rect x="320" y="60" width="120" height="56" rx="8" fill="#f0efec"/>
+    <text x="380" y="84" font-weight="600">p21</text>
+    <text x="380" y="102" font-size="11" fill="#52514e">CDKN1A</text>
+
+    <rect x="480" y="60" width="110" height="56" rx="8" fill="#f0efec"/>
+    <text x="535" y="84" font-weight="600">DREAM</text>
+    <text x="535" y="102" font-size="11" fill="#52514e">complex</text>
+
+    <rect x="630" y="60" width="120" height="56" rx="8" fill="#f0efec"/>
+    <text x="690" y="84">division genes</text>
+    <text x="690" y="102" font-size="11" fill="#52514e">switched off</text>
+  </g>
+  <g stroke="#52514e" stroke-width="2" fill="none" marker-end="url(#arrow)">
+    <line x1="132" y1="88" x2="166" y2="88"/>
+    <line x1="282" y1="88" x2="316" y2="88"/>
+    <line x1="442" y1="88" x2="476" y2="88"/>
+    <line x1="592" y1="88" x2="626" y2="88"/>
+  </g>
+
+  <!-- knockout cross on p21 -->
+  <g stroke="#eb6834" stroke-width="3" stroke-linecap="round">
+    <line x1="330" y1="66" x2="430" y2="110"/>
+    <line x1="430" y1="66" x2="330" y2="110"/>
+  </g>
+  <text x="306" y="40" font-size="12" fill="#0b0b0b">Knockout: p21 protein missing</text>
+  <rect x="290" y="30" width="10" height="10" rx="2" fill="#eb6834"/>
+  <text x="380" y="140" font-size="11" text-anchor="middle" fill="#52514e">mRNA is still made (cut-site edit),</text>
+  <text x="380" y="155" font-size="11" text-anchor="middle" fill="#52514e">so p21 RNA is not a readout</text>
+
+  <!-- readouts -->
+  <g font-size="12" text-anchor="middle">
+    <line x1="225" y1="118" x2="225" y2="200" stroke="#c3c2b7" stroke-width="1"/>
+    <line x1="612" y1="118" x2="612" y2="200" stroke="#c3c2b7" stroke-width="1"/>
+    <text x="225" y="218" fill="#0b0b0b" font-weight="600">Readout 1: p53 activity</text>
+    <text x="225" y="236" fill="#52514e" font-size="11">36 p53 target genes (MDM2, ZMAT3, …)</text>
+    <text x="612" y="218" fill="#0b0b0b" font-weight="600">Readout 2: division genes</text>
+    <text x="612" y="236" fill="#52514e" font-size="11">953 DREAM-target genes</text>
+  </g>
+  <g stroke="#2a78d6" stroke-width="2" fill="none">
+    <path d="M 225 248 Q 418 282 612 248" marker-end="url(#arrow)"/>
+  </g>
+  <text x="418" y="292" font-size="12" text-anchor="middle" fill="#0b0b0b">In each G1 cell: how tightly does readout 2 follow readout 1?</text>
+</svg>

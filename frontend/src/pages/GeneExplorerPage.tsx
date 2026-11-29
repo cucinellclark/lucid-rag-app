@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, type ReactNode } from 'react'
+import { Fragment, useState, useCallback, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ChevronDown, ChevronRight } from 'lucide-react'
 import GeneSearch from '@/components/GeneSearch'
@@ -8,16 +8,24 @@ import ExpressionTable from '@/components/ExpressionTable'
 import PathwayBrowser, { type PathwayLibraryId } from '@/components/PathwayBrowser'
 import PathwayChart from '@/components/PathwayChart'
 import PathwayTable from '@/components/PathwayTable'
+import ScrnaGeneSection from '@/components/ScrnaGeneSection'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   fetchGeneAllStudies,
   fetchPathwayAllStudies,
+  fetchScrnaGene,
+  type ScrnaGeneResponse,
   type AllStudiesExpressionResponse,
   type AllStudiesPathwayResponse,
 } from '@/lib/api'
 import { compareDoses, doseRateFor } from '@/lib/doseRates'
 
 type Mode = 'gene' | 'pathway'
+
+/** Expanded-state key for the single-cell row. */
+const SCRNA_KEY = 'scrna_exp4'
+/** The single-cell row is drawn right after this bulk study. */
+const SCRNA_AFTER = 'rpe1_ko_vs_wt'
 
 function dosesIn(rows: { dose: string | null }[]): string[] {
   return Array.from(new Set(rows.map((row) => row.dose).filter((dose): dose is string => Boolean(dose)))).sort(compareDoses)
@@ -115,6 +123,7 @@ export default function GeneExplorerPage() {
   const [geneInput, setGeneInput] = useState('')
   const [pathwayLibrary, setPathwayLibrary] = useState<PathwayLibraryId>('MSigDB_Hallmark_2020')
   const [geneResult, setGeneResult] = useState<AllStudiesExpressionResponse | null>(null)
+  const [scrnaResult, setScrnaResult] = useState<ScrnaGeneResponse | null>(null)
   const [pathwayResult, setPathwayResult] = useState<AllStudiesPathwayResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -135,10 +144,16 @@ export default function GeneExplorerPage() {
     setLoading(true)
     setError(null)
     setGeneResult(null)
+    setScrnaResult(null)
 
     try {
-      const data = await fetchGeneAllStudies(g)
+      // A gene missing from the single-cell tables is not an error for the page.
+      const [data, scrna] = await Promise.all([
+        fetchGeneAllStudies(g),
+        fetchScrnaGene(g).catch(() => null),
+      ])
       setGeneResult(data)
+      setScrnaResult(scrna)
       setGeneInput(data.gene)
       setExpanded({})
     } catch (err: unknown) {
@@ -193,10 +208,12 @@ export default function GeneExplorerPage() {
     setExpanded((prev) => ({ ...prev, [datasetId]: !prev[datasetId] }))
   }
 
-  const resultCount = mode === 'gene' ? geneResult?.results.length : pathwayResult?.results.length
+  const resultCount = mode === 'gene'
+    ? (geneResult ? geneResult.results.length + 1 : undefined)
+    : pathwayResult?.results.length
   const resultLabel = mode === 'gene' ? geneResult?.gene : pathwayResult?.term
   const datasetIds = mode === 'gene'
-    ? geneResult?.results.map((study) => study.dataset_id) ?? []
+    ? [...(geneResult?.results.map((study) => study.dataset_id) ?? []), SCRNA_KEY]
     : pathwayResult?.results.map((study) => study.dataset_id) ?? []
 
   const expandAll = () => {
@@ -210,6 +227,15 @@ export default function GeneExplorerPage() {
   }
 
   const showingResult = mode === 'gene' ? geneResult : pathwayResult
+
+  const scrnaSection = geneResult ? (
+    <ScrnaGeneSection
+      result={scrnaResult}
+      gene={geneResult.gene}
+      expanded={expanded[SCRNA_KEY] ?? false}
+      onToggle={() => toggleExpanded(SCRNA_KEY)}
+    />
+  ) : null
 
   return (
     <div className="min-h-screen bg-background">
@@ -306,8 +332,8 @@ export default function GeneExplorerPage() {
             </div>
 
             {mode === 'gene' && geneResult?.results.map((studyResult) => (
+              <Fragment key={studyResult.dataset_id}>
               <StudySection
-                key={studyResult.dataset_id}
                 datasetId={studyResult.dataset_id}
                 studyName={studyResult.study_name}
                 cellType={studyResult.cell_type}
@@ -333,7 +359,12 @@ export default function GeneExplorerPage() {
                   />
                 }
               />
+              {studyResult.dataset_id === SCRNA_AFTER && scrnaSection}
+              </Fragment>
             ))}
+            {mode === 'gene' && geneResult
+              && !geneResult.results.some((study) => study.dataset_id === SCRNA_AFTER)
+              && scrnaSection}
 
             {mode === 'pathway' && pathwayResult?.results.map((studyResult) => (
               <StudySection

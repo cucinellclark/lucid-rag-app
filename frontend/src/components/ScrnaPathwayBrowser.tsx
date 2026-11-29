@@ -101,7 +101,7 @@ export default function ScrnaPathwayBrowser({
       <p className="text-xs text-muted-foreground">
         {source === 'abc'
           ? 'One NES per phase, from the mean log2 fold change across the clean doses A, B, and C.'
-          : 'NES at each dose. Doses 0, D, and E are mixed wells. Doses A, B, and C are the clean contrasts.'}
+          : 'NES at each dose: 0, 0.003, 0.03, and 0.3 Gy.'}
       </p>
 
       <input

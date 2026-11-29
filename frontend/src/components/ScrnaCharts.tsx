@@ -100,13 +100,23 @@ function PhaseLegend({ mixedDoses }: { mixedDoses: boolean }) {
         ))}
       </div>
       {mixedDoses && (
-        <p>* on doses 0, D, and E marks a mixed well. The WT well contains KO cells. It is not a p-value.</p>
+        <p>Doses 0, A, B, C are 0, 0.003, 0.03, and 0.3 Gy. There is no WT comparison at 3 or 6 Gy.</p>
       )}
     </div>
   )
 }
 
-export function ScrnaGeneChart({ gene, rows }: { gene: string; rows: ScrnaGeneRow[] }) {
+export function ScrnaGeneChart({
+  gene,
+  rows,
+  phases,
+}: {
+  gene: string
+  rows: ScrnaGeneRow[]
+  /** Phase ids to draw. Defaults to all three. */
+  phases?: readonly string[]
+}) {
+  const shownPhases = SCRNA_PHASES.filter((phase) => !phases || phases.includes(phase.id))
   const lookup = new Map<string, ScrnaGeneRow>()
   rows.forEach((row) => lookup.set(`${row.dose}|${row.phase}`, row))
 
@@ -152,7 +162,7 @@ export function ScrnaGeneChart({ gene, rows }: { gene: string; rows: ScrnaGeneRo
               return (
                 <div className="rounded-md border bg-popover p-3 shadow-md text-sm">
                   <p className="font-medium mb-1">Dose {label}</p>
-                  {SCRNA_PHASES.map((phase) => {
+                  {shownPhases.map((phase) => {
                     const value = point[phase.id]
                     if (typeof value !== 'number') return null
                     const ko = point[`${phase.id}_ko`]
@@ -172,7 +182,7 @@ export function ScrnaGeneChart({ gene, rows }: { gene: string; rows: ScrnaGeneRo
           <ReferenceLine y={0} stroke="#666" strokeDasharray="3 3" />
           <ReferenceLine y={1} stroke="#999" strokeDasharray="6 3" strokeWidth={0.5} />
           <ReferenceLine y={-1} stroke="#999" strokeDasharray="6 3" strokeWidth={0.5} />
-          {SCRNA_PHASES.map((phase) => (
+          {shownPhases.map((phase) => (
             <Bar key={phase.id} dataKey={phase.id} fill={phase.color} maxBarSize={36} />
           ))}
         </BarChart>

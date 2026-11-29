@@ -26,6 +26,7 @@ uv.lock
 corpus/
 data/*.db
 data/*.sqlite
+data/cellpainting_preview_cache/
 
 # Runtime logs
 logs/

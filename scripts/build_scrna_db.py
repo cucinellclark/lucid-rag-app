@@ -49,7 +49,8 @@ PUBLIC_DIR = REPO_ROOT / "frontend" / "public" / "single-cell"
 DB_PATH = REPO_ROOT / "data" / "lucid_scrna.db"
 BUILD_PATH = REPO_ROOT / "data" / "lucid_scrna.db.building"
 
-DOSES = ("0", "A", "B", "C", "D", "E")
+# Corrected sample map (2026-10-21): no wild type at D or E, so no KO vs WT there.
+DOSES = ("0", "A", "B", "C")
 PHASES = ("G1", "S", "G2M")
 COLLECTIONS = ("hallmark", "reactome", "go_bp")
 CLEAN_DOSES = ("A", "B", "C")
@@ -253,7 +254,7 @@ def _check_loaded(conn: sqlite3.Connection) -> list[str]:
         extra = sorted(found - expected)
         errors.append(f"gene contrasts are {found}, missing {missing}, extra {extra}")
     else:
-        log.info("Gene contrasts: %s (6 doses x 3 phases)", len(found))
+        log.info("Gene contrasts: %s (4 doses x 3 phases)", len(found))
 
     pct_out = conn.execute(
         """
@@ -284,19 +285,19 @@ def _check_loaded(conn: sqlite3.Connection) -> list[str]:
     )
     if not present:
         log.info(
-            "CDKN1A is absent from all 18 contrasts. "
+            "CDKN1A is absent from all 12 contrasts. "
             "FindMarkers omits a gene when |avg_log2FC| < 0.1."
         )
     elif missing_cdkn:
         gap = ", ".join(f"{dose} {phase}" for dose, phase in missing_cdkn)
         log.info(
-            "CDKN1A is present in %s of 18 contrasts. Absent from %s. "
+            "CDKN1A is present in %s of 12 contrasts. Absent from %s. "
             "FindMarkers omits a gene when |avg_log2FC| < 0.1, so those contrasts are not in the source table.",
             len(present),
             gap,
         )
     else:
-        log.info("CDKN1A is present in all 18 contrasts.")
+        log.info("CDKN1A is present in all 12 contrasts.")
 
     for gene, sign, label in (
         ("CADM1", 1, "positive"),

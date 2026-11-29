@@ -8,14 +8,10 @@ import {
   Tooltip,
   ReferenceLine,
   ResponsiveContainer,
-  Cell,
   LabelList,
 } from 'recharts'
 import type { PathwayRow } from '@/lib/api'
 import { compareDoses, doseColor, doseRateFor, doseRateLabel } from '@/lib/doseRates'
-
-const SIG_UP = '#dc2626'
-const SIG_DOWN = '#2563eb'
 
 interface Props {
   rows: PathwayRow[]
@@ -31,13 +27,6 @@ function significanceStars(fdr: number | null): string {
   if (fdr < 0.01) return '**'
   if (fdr < 0.05) return '*'
   return ''
-}
-
-/** Dose color, replaced by NES sign when FDR is at or below 0.05. No |NES| cutoff. */
-function barFill(fdr: number | null, nes: number | null, seriesColor: string): string {
-  if (fdr == null || !Number.isFinite(fdr) || fdr > 0.05) return seriesColor
-  if (nes == null || !Number.isFinite(nes) || nes === 0) return seriesColor
-  return nes > 0 ? SIG_UP : SIG_DOWN
 }
 
 function isBarBox(box: unknown): box is { x: number; y: number; width: number; height: number } {
@@ -158,7 +147,6 @@ export default function PathwayChart({ rows, term, datasetId }: Props) {
     entry[`${row.dose}_nes`] = row.nes
     entry[`${row.dose}_fdr`] = row.fdr
     entry[`${row.dose}_stars`] = significanceStars(row.fdr)
-    entry[`${row.dose}_color`] = barFill(row.fdr, row.nes, colors[row.dose])
   })
 
   const chartData: ChartPoint[] = Array.from(weekMap.entries())
@@ -235,9 +223,6 @@ export default function PathwayChart({ rows, term, datasetId }: Props) {
               name={`${dose}_nes`}
               maxBarSize={40}
             >
-              {chartData.map((entry, idx) => (
-                <Cell key={idx} fill={String(entry[`${dose}_color`] ?? colors[dose])} />
-              ))}
               {showStars && (
                 <LabelList
                   dataKey={`${dose}_stars`}
@@ -271,17 +256,12 @@ export default function PathwayChart({ rows, term, datasetId }: Props) {
           )
         })}
       </div>
-      <div className="text-xs text-muted-foreground text-center space-x-4">
-        <span className="inline-flex items-center gap-1">
-          <span className="inline-block w-3 h-3 rounded-sm" style={{ backgroundColor: SIG_UP }} />
-          NES &gt; 0, FDR &le; 0.05
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="inline-block w-3 h-3 rounded-sm" style={{ backgroundColor: SIG_DOWN }} />
-          NES &lt; 0, FDR &le; 0.05
-        </span>
-        {showStars && <span>* FDR &lt; 0.05, ** &lt; 0.01, *** &lt; 0.001</span>}
-      </div>
+      {showStars && (
+        <p className="text-xs text-muted-foreground text-center">
+          Bar color is the dose. Stars mark pathway FDR: * &lt; 0.05, ** &lt; 0.01, *** &lt; 0.001.
+          The sign of the bar is the sign of NES.
+        </p>
+      )}
     </div>
   )
 }

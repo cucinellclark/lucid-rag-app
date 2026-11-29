@@ -1,0 +1,13 @@
+dose,culture,drop,condition
+0,KO,2.85,d0
+0,WT,2.97,d0
+A,KO,2.57,dF
+A,WT,6.37,dF
+B,KO,3.79,dG
+B,WT,6.69,dG
+C,KO,3.74,dH
+C,WT,5.82,dH
+D,KO,12.41,dI
+D,WT*,5.35,dI
+E,KO,7.85,dJ
+E,WT*,8.07,dJ
