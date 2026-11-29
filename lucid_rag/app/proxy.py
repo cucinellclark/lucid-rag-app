@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from typing import AsyncIterator
-from urllib.parse import urljoin
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Request, Response
@@ -45,10 +45,42 @@ def _filter_response_headers(headers: httpx.Headers) -> dict[str, str]:
     return {k: v for k, v in headers.items() if k.lower() not in _HOP_BY_HOP}
 
 
+# The only LLM gateway routes the frontend uses. Add a route here before
+# calling it from the browser.
+_ALLOWED_LLM_PATHS = frozenset({"v1/chat/completions"})
+
+
+class ProxyPathError(ValueError):
+    """The requested path cannot be forwarded to the configured upstream."""
+
+
+def _origin(url: str) -> tuple[str, str | None, int | None]:
+    parts = urlsplit(url)
+    return parts.scheme.lower(), parts.hostname, parts.port
+
+
 def _join_base(base: str, path: str) -> str:
-    """Join base URL and path, preserving the base path prefix."""
-    base = base.rstrip("/") + "/"
-    return urljoin(base, path.lstrip("/"))
+    """Append path to the base URL, preserving the base path prefix.
+
+    The path comes from the client, so it is appended as text and never
+    resolved as a URL: urljoin() drops the base whenever the second argument
+    carries its own scheme, which let a caller pick the upstream host.
+    """
+    unsafe_char = any(c.isspace() or not c.isprintable() for c in path)
+    if "://" in path or "\\" in path or unsafe_char:
+        raise ProxyPathError("path has a scheme, backslash, or control character")
+    url = base.rstrip("/") + "/" + path.lstrip("/")
+    try:
+        same_origin = _origin(url) == _origin(base)
+    except ValueError as exc:
+        raise ProxyPathError("path does not form a valid URL") from exc
+    if not same_origin:
+        raise ProxyPathError("path resolves outside the configured upstream")
+    return url
+
+
+def _make_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=30.0))
 
 
 async def _proxy(
@@ -64,7 +96,11 @@ async def _proxy(
             content={"detail": "Upstream service is not configured."},
         )
 
-    url = _join_base(upstream_base, path)
+    try:
+        url = _join_base(upstream_base, path)
+    except ProxyPathError as exc:
+        logger.warning("Refused proxy path (%s %r): %s", request.method, path, exc)
+        return JSONResponse(status_code=400, content={"detail": "Invalid proxy path."})
     if request.url.query:
         url = f"{url}?{request.url.query}"
 
@@ -73,7 +109,7 @@ async def _proxy(
     if extra_headers:
         headers.update(extra_headers)
 
-    client = httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=30.0))
+    client = _make_client()
     try:
         upstream = await client.send(
             client.build_request(
@@ -122,11 +158,10 @@ async def proxy_ragstack(request: Request, path: str) -> Response:
     )
 
 
-@router.api_route(
-    "/llm-api/{path:path}",
-    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-)
+@router.api_route("/llm-api/{path:path}", methods=["POST", "OPTIONS"])
 async def proxy_llm(request: Request, path: str) -> Response:
-    """Proxy /llm-api/* → LLM_GATEWAY_URL/*."""
+    """Proxy allowlisted /llm-api/* routes → LLM_GATEWAY_URL/*."""
+    if path not in _ALLOWED_LLM_PATHS:
+        return JSONResponse(status_code=404, content={"detail": "Not found."})
     settings = get_settings()
     return await _proxy(request, settings.llm_gateway_url, path)
