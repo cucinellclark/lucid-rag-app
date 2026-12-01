@@ -41,9 +41,9 @@ if [ ! -z "$BACKEND_PIDS" ]; then
     echo -e "${GREEN}✓ Backend stopped${NC}"
 fi
 
-FRONTEND_PIDS=$(lsof -ti:8010 2>/dev/null)
+FRONTEND_PIDS=$(lsof -ti:8020 2>/dev/null)
 if [ ! -z "$FRONTEND_PIDS" ]; then
-    echo -e "${YELLOW}Stopping React frontend on port 8010...${NC}"
+    echo -e "${YELLOW}Stopping React frontend on port 8020...${NC}"
     kill -9 $FRONTEND_PIDS
     echo -e "${GREEN}✓ Frontend stopped${NC}"
 fi
