@@ -6,7 +6,7 @@ preranked GSEA tables, copies those CSVs into data/source/scrna/, and writes
 data/lucid_scrna.db. Does not open lucid_expression.db or lucid_pathway.db.
 
 Usage:
-    cd lucid-rag-app-dev
+    cd lucid-rag-app
     uv run python scripts/build_scrna_db.py
 """
 

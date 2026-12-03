@@ -7,7 +7,7 @@ lucid_expression.db into data/.
 Re-runnable: drops and recreates all tables on each run.
 
 Usage:
-    cd lucid-rag-app-dev
+    cd lucid-rag-app
     uv run python scripts/build_expression_db.py
 """
 

@@ -9,7 +9,7 @@ The crops and the CSV stay where they are. This script does not copy them
 and does not change the stored PanNuclear column.
 
 Usage:
-    cd lucid-rag-app-dev
+    cd lucid-rag-app
     uv run python scripts/build_cellpainting_catalog.py
 """
 

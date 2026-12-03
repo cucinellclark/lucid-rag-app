@@ -34,7 +34,7 @@ per-nucleus values, and means for the pan-nuclear and positive fractions),
 for the dose chart.
 
 Usage:
-    cd lucid-rag-app-dev
+    cd lucid-rag-app
     uv run python scripts/build_cellpainting_post_assets.py
     uv run python scripts/build_cellpainting_post_assets.py \\
         --experiment <id> --results-dir <path>

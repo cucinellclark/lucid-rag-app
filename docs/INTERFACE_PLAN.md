@@ -1,8 +1,8 @@
-# Interface Plan — `lucid-rag-app-dev`
+# Interface Plan — `lucid-rag-app`
 
 - **Written:** 2026-11-29
 - **Status:** Phase 1 done, accepted and committed on 2026-11-29 (evidence links still to curate). Phase 2 implemented on 2026-11-29 following `CHAT_TOOLS_PLAN.md` (all 7 steps; see its status for details): `/chat` replaces `/rag`, with 10 tools. Steps 1–3 were checked in the running app; the rest await that check, and the work is not committed. Phases 3–4 not started.
-- **Scope:** `lucid-rag-app-dev` only. `lucid-rag-app` is being replaced and gets no changes.
+- **Scope:** `lucid-rag-app` only. `lucid-rag-app` is being replaced and gets no changes.
 - **Related plans:** `CHAT_TOOLS_PLAN.md` (the Phase 2 build spec, next to this file), `AUTH_PLAN.md`, `EXPERIMENTS_PLAN.md`, `MACHINE_MIGRATION.md`. `AUTH_PLAN.md`, `EXPERIMENTS_PLAN.md` and `MACHINE_MIGRATION.md` are outside this repo, in the `WebApp/` folder that contains it.
 
 ## Goals

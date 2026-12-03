@@ -1,4 +1,4 @@
-# Chat and Tools Plan — `lucid-rag-app-dev`
+# Chat and Tools Plan — `lucid-rag-app`
 
 - **Written:** 2026-11-29
 - **Status:** All 7 steps done 2026-11-29. Steps 1–3 were checked in the running app; steps 4–6 await the manual check below. Not committed. This is the build spec for Phase 2 of `INTERFACE_PLAN.md`.
@@ -19,7 +19,7 @@
   - Experiment 3 dose units, settled: `doseRates.ts` maps the numeric labels onto dA–dE and each label is that code's predicted rate in mGy/h, so the DNA Mutations page is right and the expression database's dataset description ("numeric Gy doses", from `scripts/build_expression_db.py`) is wrong. `get_gene_expression` adds a study note saying so; the description itself is unchanged until the database is rebuilt.
   - `get_gene_expression` also gives each study a `comparison` (the dataset's description, so KO vs WT is not read as dose vs control) and a `note` for `rpe1_recovery1` (S1–S8 are sessions, not weeks; dF–dJ compared against the other campaign's control).
   - `get_hypothesis` reads `experiments.json` only if it exists. Until step 4 builds it, curated experiments come back empty, which matches today's registry: no post lists `hypotheses` yet.
-- **Scope:** `lucid-rag-app-dev` only.
+- **Scope:** `lucid-rag-app` only.
 - **Read first:** `docs/INTERFACE_PLAN.md` (Phase 2 and its Model tests section), then `AUTH_PLAN.md`. `AUTH_PLAN.md`, `EXPERIMENTS_PLAN.md` and `MACHINE_MIGRATION.md` are outside this repo, in the `WebApp/` folder that contains it.
 
 ## Do not start or restart the app

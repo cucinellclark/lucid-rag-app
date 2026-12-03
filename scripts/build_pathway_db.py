@@ -8,7 +8,7 @@ not modify the result tables or lucid_expression.db.
 Re-runnable: drops and recreates only the pathway database.
 
 Usage:
-    cd lucid-rag-app-dev
+    cd lucid-rag-app
     python scripts/build_pathway_db.py
 """
 
