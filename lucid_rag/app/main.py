@@ -21,6 +21,7 @@ from starlette.responses import Response as StarletteResponse
 
 from lucid_rag.app.cellpainting import close_db as close_cellpainting_db
 from lucid_rag.app.cellpainting import router as cellpainting_router
+from lucid_rag.app.chat import router as chat_router
 from lucid_rag.app.config import get_settings
 from lucid_rag.app.expression import close_db as close_expression_db
 from lucid_rag.app.expression import router as expression_router
@@ -109,6 +110,9 @@ async def get_documents() -> dict[str, Any]:
 # Hallmark pathway scores. Registered before the proxy so /api/expression/pathway
 # is not forwarded upstream.
 app.include_router(pathway_router)
+
+# Chat agent (/api/chat). Registered before the proxy, as the other /api routers.
+app.include_router(chat_router)
 
 # Proxy RAGStack (/v1) and LLM gateway (/llm-api) — must be registered before
 # the SPA catch-all so those paths are not swallowed by index.html.
@@ -199,7 +203,7 @@ if FRONTEND_DIST.exists():
         """Catch-all: serve index.html for any route not matched above.
 
         This enables client-side routing (React Router) — requests to
-        /library, /rag, etc. all receive index.html and the JS router
+        /library, /chat, etc. all receive index.html and the JS router
         takes over from there.
         """
         # Strip leading slashes so pathlib cannot interpret the segment as

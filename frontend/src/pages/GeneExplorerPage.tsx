@@ -1,10 +1,11 @@
-import { Fragment, useState, useCallback, useRef, type ReactNode } from 'react'
+import { Fragment, useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import GeneSearch from '@/components/GeneSearch'
 import DoseRateTable from '@/components/DoseRateTable'
 import ExpressionChart from '@/components/ExpressionChart'
 import ExpressionTable from '@/components/ExpressionTable'
-import PathwayBrowser, { type PathwayLibraryId } from '@/components/PathwayBrowser'
+import PathwayBrowser, { PATHWAY_LIBRARIES, type PathwayLibraryId } from '@/components/PathwayBrowser'
 import PathwayChart from '@/components/PathwayChart'
 import PathwayTable from '@/components/PathwayTable'
 import ScrnaGeneSection from '@/components/ScrnaGeneSection'
@@ -129,6 +130,16 @@ export default function GeneExplorerPage() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const pathwayRequest = useRef(0)
 
+  // The URL holds the current search (?gene=, or ?pathway=&library=) so it can
+  // be linked to, for example from chat. lastUrlSearch is the search last read
+  // from or written to the URL, so writing it back does not start a new load.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const lastUrlSearch = useRef<string | null>(null)
+  const writeUrl = useCallback((params: Record<string, string>) => {
+    lastUrlSearch.current = new URLSearchParams(params).toString()
+    setSearchParams(params, { replace: true })
+  }, [setSearchParams])
+
   const selectMode = (next: Mode) => {
     if (next === mode) return
     setMode(next)
@@ -155,6 +166,7 @@ export default function GeneExplorerPage() {
       setScrnaResult(scrna)
       setGeneInput(data.gene)
       setExpanded({})
+      writeUrl({ gene: data.gene })
     } catch (err: unknown) {
       if (err instanceof Error) {
         setError(err.message)
@@ -164,7 +176,7 @@ export default function GeneExplorerPage() {
     } finally {
       setLoading(false)
     }
-  }, [geneInput])
+  }, [geneInput, writeUrl])
 
   const doPlotPathway = useCallback(async (library: PathwayLibraryId, term: string) => {
     const request = ++pathwayRequest.current
@@ -177,6 +189,7 @@ export default function GeneExplorerPage() {
       if (request !== pathwayRequest.current) return
       setPathwayResult(data)
       setExpanded({})
+      writeUrl({ pathway: data.term, library })
     } catch (err: unknown) {
       if (request !== pathwayRequest.current) return
       if (err instanceof Error) {
@@ -187,7 +200,29 @@ export default function GeneExplorerPage() {
     } finally {
       if (request === pathwayRequest.current) setLoading(false)
     }
-  }, [])
+  }, [writeUrl])
+
+  // Run the search the URL asks for: on load, and when a link changes it.
+  useEffect(() => {
+    const key = searchParams.toString()
+    if (key === lastUrlSearch.current) return
+    lastUrlSearch.current = key
+    const gene = searchParams.get('gene')?.trim()
+    const term = searchParams.get('pathway')?.trim()
+    const libraryParam = searchParams.get('library')
+    if (gene) {
+      setMode('gene')
+      setGeneInput(gene)
+      void doPlotGene(gene)
+    } else if (term) {
+      const library = PATHWAY_LIBRARIES.find((l) => l.id === libraryParam)?.id ?? 'MSigDB_Hallmark_2020'
+      setMode('pathway')
+      setPathwayLibrary(library)
+      void doPlotPathway(library, term)
+    }
+    // doPlotGene changes with the typed input; only the URL should trigger this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams])
 
   const handleGeneSelect = useCallback((gene: string) => {
     setGeneInput(gene)

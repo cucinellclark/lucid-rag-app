@@ -1,0 +1,561 @@
+{
+ "source": "frontend/src/experiments/registry-data.ts",
+ "groups": {
+  "rpe1": "RPE1 experiments",
+  "joined": "Joined analyses",
+  "cellpainting": "Cell Painting",
+  "other": "HUVEC and Fibroblast"
+ },
+ "experiments": [
+  {
+   "slug": "rpe1-exp1",
+   "title": "RPE1 Experiment 1",
+   "group": "rpe1",
+   "status": "stub",
+   "summary": "Nine weeks of chronic irradiation at doses dA–dE.",
+   "cellLine": "RPE1",
+   "design": "During irradiation, DESeq2 vs weekly controls",
+   "doses": [
+    "dA",
+    "dB",
+    "dC",
+    "dD",
+    "dE"
+   ],
+   "timepoints": "Weeks 1–9",
+   "assays": [
+    "Bulk RNA-seq",
+    "DNA-seq"
+   ],
+   "datasetIds": [
+    "rpe1_exp1"
+   ],
+   "sources": [
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_9Week_REP1_RNA",
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_9Week_RPE1_DNA"
+   ],
+   "tools": [
+    {
+     "label": "Gene Explorer",
+     "to": "/expression"
+    },
+    {
+     "label": "DNA Mutations",
+     "to": "/mutations"
+    }
+   ]
+  },
+  {
+   "slug": "rpe1-exp2",
+   "title": "RPE1 Experiment 2",
+   "group": "rpe1",
+   "status": "stub",
+   "summary": "Nine weeks of chronic irradiation at doses dF–dJ.",
+   "cellLine": "RPE1",
+   "design": "During irradiation, DESeq2 vs weekly controls",
+   "doses": [
+    "dF",
+    "dG",
+    "dH",
+    "dI",
+    "dJ"
+   ],
+   "timepoints": "Weeks 1–9",
+   "assays": [
+    "Bulk RNA-seq",
+    "DNA-seq"
+   ],
+   "datasetIds": [
+    "rpe1_exp2"
+   ],
+   "sources": [
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_9Week_RPE1_RNA_Experiment2",
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_9Week_RPE1_DNA_Experiment2"
+   ],
+   "tools": [
+    {
+     "label": "Gene Explorer",
+     "to": "/expression"
+    },
+    {
+     "label": "DNA Mutations",
+     "to": "/mutations"
+    }
+   ]
+  },
+  {
+   "slug": "rpe1-exp3",
+   "title": "RPE1 Experiment 3 (ORNL)",
+   "group": "rpe1",
+   "status": "stub",
+   "summary": "ORNL run at numeric doses 0.001–2, one replicate, pooled controls.",
+   "cellLine": "RPE1",
+   "design": "During irradiation, edgeR vs pooled controls",
+   "doses": [
+    "0.001",
+    "0.01",
+    "0.1",
+    "1",
+    "2"
+   ],
+   "timepoints": "Weeks 1–10 (no week 6)",
+   "assays": [
+    "Bulk RNA-seq",
+    "DNA-seq"
+   ],
+   "datasetIds": [
+    "rpe1_exp3"
+   ],
+   "sources": [
+    "/nfs/ml_lab/projects/ml_lab/LUCID/ORNL_RPE1_Exp1_RNA",
+    "/nfs/ml_lab/projects/ml_lab/LUCID/ORNL_RPE1_Exp1_DNA"
+   ],
+   "tools": [
+    {
+     "label": "Gene Explorer",
+     "to": "/expression"
+    },
+    {
+     "label": "DNA Mutations",
+     "to": "/mutations"
+    }
+   ]
+  },
+  {
+   "slug": "rpe1-recovery",
+   "title": "RPE1 Recovery",
+   "group": "rpe1",
+   "status": "stub",
+   "summary": "What remains after irradiation stops: eight sessions across two campaigns.",
+   "cellLine": "RPE1",
+   "design": "Post-irradiation recovery, DESeq2 vs control",
+   "doses": [
+    "dA",
+    "dB",
+    "dC",
+    "dD",
+    "dE",
+    "dF",
+    "dG",
+    "dH",
+    "dI",
+    "dJ"
+   ],
+   "timepoints": "Sessions S1–S8",
+   "assays": [
+    "Bulk RNA-seq"
+   ],
+   "datasetIds": [
+    "rpe1_recovery1"
+   ],
+   "sources": [
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_RPE1_Recovery"
+   ],
+   "tools": [
+    {
+     "label": "Gene Explorer",
+     "to": "/expression"
+    }
+   ]
+  },
+  {
+   "slug": "rpe1-exp4-cdkn1a",
+   "title": "RPE1 Experiment 4: CDKN1A knockout",
+   "group": "rpe1",
+   "status": "stub",
+   "summary": "CDKN1A knockout and wild type side by side, with bulk RNA, DNA, and week-9 single-cell RNA.",
+   "cellLine": "RPE1 (CDKN1A KO and WT)",
+   "design": "During irradiation; each genotype vs its d0 control, and KO vs WT",
+   "doses": [
+    "d0",
+    "dF",
+    "dG",
+    "dH",
+    "dI",
+    "dJ"
+   ],
+   "timepoints": "Weeks 0–9",
+   "assays": [
+    "Bulk RNA-seq",
+    "DNA-seq",
+    "scRNA-seq (Parse, week 9)"
+   ],
+   "datasetIds": [
+    "rpe1_exp4_ko",
+    "rpe1_exp4_wt",
+    "rpe1_ko_vs_wt"
+   ],
+   "sources": [
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_RPE1_CDKN1A_Knockout1_RNA",
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_RPE1_CDKN1A_Knockout1_DNA",
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_RPE1_CDKN1A_Knockout1_SingleCellRNASeq",
+    "/home/ac.cucinell/LUCID/SingleCellRNASeqAnalysis_RPE12026"
+   ],
+   "tools": [
+    {
+     "label": "Gene Explorer",
+     "to": "/expression"
+    },
+    {
+     "label": "Single Cell",
+     "to": "/single-cell"
+    },
+    {
+     "label": "DNA Mutations",
+     "to": "/mutations"
+    }
+   ],
+   "pages": [
+    {
+     "slug": "cell-states",
+     "title": "Cell states (week 9 single cell)",
+     "status": "draft"
+    }
+   ]
+  },
+  {
+   "slug": "recovery-vs-irradiation",
+   "title": "Recovery vs during irradiation",
+   "group": "joined",
+   "status": "stub",
+   "summary": "Do the genes that persist in Recovery behave the same way in Experiments 1 and 2?",
+   "cellLine": "RPE1",
+   "design": "Recovery persistent genes compared against Experiments 1 and 2",
+   "doses": [
+    "dA",
+    "dB",
+    "dC",
+    "dD",
+    "dE",
+    "dF",
+    "dG",
+    "dH",
+    "dI",
+    "dJ"
+   ],
+   "timepoints": "Weeks 1–9 and sessions S1–S8",
+   "assays": [
+    "Bulk RNA-seq"
+   ],
+   "datasetIds": [
+    "rpe1_recovery1",
+    "rpe1_exp1",
+    "rpe1_exp2"
+   ],
+   "sources": [
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_RPE1_Recovery/CompareRadExperiments"
+   ],
+   "tools": [
+    {
+     "label": "Gene Explorer",
+     "to": "/expression"
+    }
+   ]
+  },
+  {
+   "slug": "cross-experiment-dose-response",
+   "title": "Dose response across experiments",
+   "group": "joined",
+   "status": "stub",
+   "summary": "Per-gene dose slopes in Experiments 1–3, and the genes they share.",
+   "cellLine": "RPE1",
+   "design": "Harmonised DE across Experiments 1–3, per-gene dose-response metrics",
+   "doses": [
+    "dA",
+    "dB",
+    "dC",
+    "dD",
+    "dE",
+    "dF",
+    "dG",
+    "dH",
+    "dI",
+    "dJ"
+   ],
+   "timepoints": "Weeks 1–10",
+   "assays": [
+    "Bulk RNA-seq"
+   ],
+   "datasetIds": [
+    "rpe1_exp1",
+    "rpe1_exp2",
+    "rpe1_exp3"
+   ],
+   "sources": [
+    "/nfs/ml_lab/projects/ml_lab/LUCID/RPE1_All_RNASeq/radiation_dose_response/output/run_20260209_110842"
+   ],
+   "tools": [
+    {
+     "label": "Gene Explorer",
+     "to": "/expression"
+    }
+   ]
+  },
+  {
+   "slug": "claim-ddr-breakpoint",
+   "title": "Claim 2.4: DDR breakpoint",
+   "group": "joined",
+   "status": "stub",
+   "summary": "Is there a DNA-damage-response breakpoint near 0.05–0.1 mGy/h?",
+   "cellLine": "RPE1",
+   "design": "Breakpoint and model comparison on DDR genes, nominal vs measured dose rate",
+   "doses": [
+    "dA",
+    "dB",
+    "dC",
+    "dD",
+    "dE",
+    "dF",
+    "dG",
+    "dH",
+    "dI",
+    "dJ"
+   ],
+   "timepoints": "Weeks 1–9",
+   "assays": [
+    "Bulk RNA-seq"
+   ],
+   "datasetIds": [
+    "rpe1_exp1",
+    "rpe1_exp2"
+   ],
+   "sources": [
+    "/home/ac.cucinell/LUCID/Claims/2.4_DDR_Breakpoint"
+   ],
+   "tools": [
+    {
+     "label": "Gene Explorer",
+     "to": "/expression"
+    }
+   ]
+  },
+  {
+   "slug": "claim-piecewise-vs-lnt",
+   "title": "Claim 2.6: piecewise vs LNT",
+   "group": "joined",
+   "status": "stub",
+   "summary": "Does a piecewise dose-response fit better than linear no-threshold?",
+   "cellLine": "RPE1",
+   "design": "Model selection on genes, pathways, and PCA scores",
+   "doses": [
+    "dA",
+    "dB",
+    "dC",
+    "dD",
+    "dE",
+    "dF",
+    "dG",
+    "dH",
+    "dI",
+    "dJ"
+   ],
+   "timepoints": "Weeks 1–9",
+   "assays": [
+    "Bulk RNA-seq"
+   ],
+   "datasetIds": [
+    "rpe1_exp1",
+    "rpe1_exp2"
+   ],
+   "sources": [
+    "/home/ac.cucinell/LUCID/Claims/2.6_Piecewise_vs_LNT",
+    "/home/ac.cucinell/LUCID/Claims/2.6_Piecewise_vs_LNT_v2"
+   ],
+   "tools": [
+    {
+     "label": "Gene Explorer",
+     "to": "/expression"
+    }
+   ]
+  },
+  {
+   "slug": "cellpainting-dose-plates-2026-09",
+   "title": "Cell Painting: H2AX and 53BP1 dose plates",
+   "group": "cellpainting",
+   "status": "draft",
+   "summary": "Etoposide dose series on three RPE-1 plates: H2AX, 53BP1, and both, at three antibody dilutions.",
+   "cellLine": "RPE-1",
+   "design": "Etoposide 0–100 µM plus 0.1% and 1.5% DMSO; plate 1 H2AX, plate 2 53BP1, plate 3 both",
+   "doses": [
+    "0",
+    "0.1",
+    "1",
+    "10",
+    "50",
+    "100 µM"
+   ],
+   "timepoints": "One timepoint (imaged 2026-09-12)",
+   "assays": [
+    "Cell Painting (Opera Phenix, 20×)",
+    "H2AX and 53BP1 immunofluorescence"
+   ],
+   "datasetIds": [],
+   "sources": [
+    "/nfs/ml_lab/projects/ml_lab/LUCID/CellPainting/analysis/results_doseplates_v1",
+    "/nfs/ml_lab/projects/ml_lab/LUCID/CellPainting/ANALYSIS_PIPELINE_PLAN.md"
+   ],
+   "tools": [
+    {
+     "label": "53BP1 Classification",
+     "to": "/cellpainting/53bp1"
+    }
+   ],
+   "cellPaintingSet": "2026-09-dose-plates"
+  },
+  {
+   "slug": "huvec-exp1",
+   "title": "HUVEC Experiment 1",
+   "group": "other",
+   "status": "stub",
+   "summary": "Three weeks of chronic irradiation in HUVEC at doses dA–dE.",
+   "cellLine": "HUVEC",
+   "design": "During irradiation, DESeq2 vs control",
+   "doses": [
+    "dA",
+    "dB",
+    "dC",
+    "dD",
+    "dE"
+   ],
+   "timepoints": "Weeks 1–3",
+   "assays": [
+    "Bulk RNA-seq",
+    "DNA-seq"
+   ],
+   "datasetIds": [
+    "huvec_exp1"
+   ],
+   "sources": [
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_3Week_HUVEC_RNA",
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_3Week_HUVEC_DNA"
+   ],
+   "tools": [
+    {
+     "label": "Gene Explorer",
+     "to": "/expression"
+    }
+   ]
+  },
+  {
+   "slug": "fibroblast-exp1",
+   "title": "Fibroblast Experiment 1",
+   "group": "other",
+   "status": "stub",
+   "summary": "Fibroblasts at doses dA–dE, sparse weeks 1–5.",
+   "cellLine": "Fibroblast",
+   "design": "During irradiation, DESeq2 vs control",
+   "doses": [
+    "dA",
+    "dB",
+    "dC",
+    "dD",
+    "dE"
+   ],
+   "timepoints": "Weeks 1–5 (sparse)",
+   "assays": [
+    "Bulk RNA-seq"
+   ],
+   "datasetIds": [
+    "fibroblast_exp1"
+   ],
+   "sources": [
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_3Week_Fibro_RNA"
+   ],
+   "tools": [
+    {
+     "label": "Gene Explorer",
+     "to": "/expression"
+    }
+   ]
+  },
+  {
+   "slug": "fibroblast-exp2",
+   "title": "Fibroblast Experiment 2",
+   "group": "other",
+   "status": "stub",
+   "summary": "Second fibroblast run at doses dA–dE, weeks 1–4.",
+   "cellLine": "Fibroblast",
+   "design": "During irradiation, DESeq2 vs control",
+   "doses": [
+    "dA",
+    "dB",
+    "dC",
+    "dD",
+    "dE"
+   ],
+   "timepoints": "Weeks 1–4",
+   "assays": [
+    "Bulk RNA-seq"
+   ],
+   "datasetIds": [
+    "fibroblast_exp2"
+   ],
+   "sources": [
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study2_Fibro_RNA"
+   ],
+   "tools": [
+    {
+     "label": "Gene Explorer",
+     "to": "/expression"
+    }
+   ]
+  }
+ ],
+ "doseRates": {
+  "unit": "mGy/h",
+  "note": "Predicted and measured dose rates per code, from Study_RPE1_Recovery/actual_dose_rates.txt. d0 is the unirradiated control. Experiment 3 labels doses by their predicted rate; experiment3Labels maps each label to its dA-dE code.",
+  "codes": {
+   "d0": {
+    "predicted": "0",
+    "measured": "—"
+   },
+   "dA": {
+    "predicted": "0.001",
+    "measured": "0.36"
+   },
+   "dB": {
+    "predicted": "0.01",
+    "measured": "0.20"
+   },
+   "dC": {
+    "predicted": "0.1",
+    "measured": "0.40"
+   },
+   "dD": {
+    "predicted": "1",
+    "measured": "1.47"
+   },
+   "dE": {
+    "predicted": "2",
+    "measured": "2.62"
+   },
+   "dF": {
+    "predicted": "0.01",
+    "measured": "0.53"
+   },
+   "dG": {
+    "predicted": "0.05",
+    "measured": "0.43"
+   },
+   "dH": {
+    "predicted": "0.5",
+    "measured": "0.90"
+   },
+   "dI": {
+    "predicted": "4.7",
+    "measured": "3.92"
+   },
+   "dJ": {
+    "predicted": "9.4",
+    "measured": "8.23"
+   }
+  },
+  "experiment3Labels": {
+   "1": "dD",
+   "2": "dE",
+   "0.001": "dA",
+   "0.01": "dB",
+   "0.1": "dC"
+  }
+ }
+}

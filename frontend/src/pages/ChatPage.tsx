@@ -1,0 +1,301 @@
+/** Chat with the LUCID assistant.
+
+`useChat` posts the whole conversation to /api/chat, where a pydantic-ai agent
+runs the tools and streams back reasoning, tool calls, tool results and text
+(the Vercel AI UI message stream). The server stores nothing; the history lives
+in this page until it is reloaded. Tool results carry a `view` reference that
+components/chat/views.tsx draws from the existing REST routes. */
+
+import { useEffect, useRef } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useChat } from '@ai-sdk/react'
+import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from 'ai'
+import ReactMarkdown, { type Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { AlertCircle, Brain, Check, ChevronRight, RotateCcw, Search, X } from 'lucide-react'
+
+import {
+  PromptInput,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  type PromptInputMessage,
+} from '@/components/ai-elements/prompt-input'
+import { ChatView } from '@/components/chat/views'
+import { viewOf } from '@/components/chat/viewRef'
+import { Spinner } from '@/components/ui/spinner'
+import { cn } from '@/lib/utils'
+
+const SUGGESTIONS = [
+  'What is the decisive test for H1c?',
+  'How does CDKN1A respond to dose in RPE1?',
+  'Compare MDM2 between the CDKN1A knockout and wild-type arms of Experiment 4.',
+  'What does the literature say about adaptive response below 100 mGy?',
+]
+
+// One transport for the page's lifetime.
+const transport = new DefaultChatTransport({ api: '/api/chat' })
+
+type Part = UIMessage['parts'][number]
+type ToolPart = Extract<Part, { toolCallId: string }>
+
+// ---------------------------------------------------------------------------
+// Parts
+// ---------------------------------------------------------------------------
+
+/** Open and scroll to passage `n` in a sources list (components/chat/views.tsx). */
+function showSource(n: string) {
+  const el = document.getElementById(`source-${n}`)
+  if (!el) return
+  el.querySelector('details')?.setAttribute('open', '')
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+const markdownComponents: Components = {
+  a: ({ node: _node, href, ...props }) => {
+    // A citation such as [3], turned into a link by linkCitations.
+    const cite = href?.match(/^#source-(\d+)$/)
+    if (cite)
+      return (
+        <button type="button" onClick={() => showSource(cite[1])} className="text-primary no-underline hover:underline">
+          {props.children}
+        </button>
+      )
+    // In-app routes go through the router; everything else opens a new tab.
+    return href?.startsWith('/') ? <Link to={href} {...props} /> : <a href={href} target="_blank" rel="noreferrer" {...props} />
+  },
+}
+
+/** "[3]" and "[3, 5]" -> links to those passages. Leaves markdown links alone. */
+function linkCitations(text: string): string {
+  return text.replace(/\[(\d+(?:\s*,\s*\d+)*)\](?!\()/g, (_, nums: string) =>
+    nums
+      .split(',')
+      .map((n) => `[\\[${n.trim()}\\]](#source-${n.trim()})`)
+      .join(''),
+  )
+}
+
+function Markdown({ text }: { text: string }) {
+  return (
+    <div className="prose prose-sm prose-neutral dark:prose-invert max-w-none">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+        {linkCitations(text)}
+      </ReactMarkdown>
+    </div>
+  )
+}
+
+function Thinking({ text, streaming }: { text: string; streaming: boolean }) {
+  if (!text.trim()) return null
+  return (
+    <details className="group my-1 text-xs text-muted-foreground">
+      <summary className="flex cursor-pointer list-none items-center gap-1 select-none hover:text-foreground">
+        <ChevronRight className="h-3 w-3 transition-transform group-open:rotate-90" />
+        <Brain className="h-3 w-3" />
+        {streaming ? 'Thinking…' : 'Thinking'}
+      </summary>
+      <div className="mt-1 ml-4 border-l pl-3 whitespace-pre-wrap">{text.trim()}</div>
+    </details>
+  )
+}
+
+function str(input: unknown, key: string): string {
+  const v = input && typeof input === 'object' ? (input as Record<string, unknown>)[key] : undefined
+  return typeof v === 'string' ? v : ''
+}
+
+/** "Looking up CDKN1A expression…" while running, "Looked up …" when done. */
+function toolLabel(name: string, input: unknown, done: boolean): string {
+  const [ing, ed] = done ? ['Looked up', 'Ran'] : ['Looking up', 'Running']
+  switch (name) {
+    case 'search_literature':
+      return done ? 'Searched the literature' : `Searching the literature for "${str(input, 'query')}"`
+    case 'get_gene_expression':
+      return `${ing} ${str(input, 'gene') || 'gene'} expression`
+    case 'get_pathway_scores':
+      return `${ing} ${str(input, 'term') || 'pathway'} scores`
+    case 'get_scrna_gene':
+      return `${ing} ${str(input, 'gene') || 'gene'} in the single-cell data`
+    case 'get_scrna_pathway':
+      return `${ing} ${str(input, 'pathway_name') || 'pathway'} in the single-cell data`
+    case 'get_mutations':
+      return `${ing} DNA mutation counts`
+    case 'list_hypotheses':
+      return done ? 'Listed the hypotheses' : 'Listing the hypotheses'
+    case 'list_experiments':
+      return done ? 'Listed the experiments' : 'Listing the experiments'
+    case 'get_experiment':
+      return `${done ? 'Read' : 'Reading'} the ${str(input, 'slug') || 'experiment'} write-up`
+    case 'get_hypothesis':
+      return `${ing} hypothesis ${str(input, 'id')}`.trim()
+    default:
+      return `${ed} ${name}`
+  }
+}
+
+function ToolCall({ part }: { part: ToolPart }) {
+  const name = getToolName(part as Parameters<typeof getToolName>[0])
+  const done = part.state === 'output-available'
+  const toolError =
+    part.state === 'output-error'
+      ? part.errorText
+      : done && part.output && typeof part.output === 'object' && 'error' in part.output
+        ? String((part.output as { error: unknown }).error)
+        : null
+  const view = done && !toolError ? viewOf(part.output) : null
+
+  return (
+    <div>
+      <div
+        className={cn(
+          'my-1 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs',
+          toolError ? 'border-amber-500/40 text-amber-700 dark:text-amber-400' : 'text-muted-foreground',
+        )}
+      >
+        {toolError ? <X className="h-3 w-3" /> : done ? <Check className="h-3 w-3" /> : <Search className="h-3 w-3 animate-pulse" />}
+        {toolLabel(name, part.input, done || !!toolError)}
+        {toolError ? `: ${toolError}` : done ? '' : '…'}
+      </div>
+      {view && <ChatView view={view} />}
+    </div>
+  )
+}
+
+function AssistantMessage({ message, streaming }: { message: UIMessage; streaming: boolean }) {
+  return (
+    <div className="space-y-1">
+      {message.parts.map((part, i) => {
+        if (part.type === 'text') return <Markdown key={i} text={part.text} />
+        if (part.type === 'reasoning') return <Thinking key={i} text={part.text} streaming={streaming && part.state === 'streaming'} />
+        if (isToolUIPart(part)) return <ToolCall key={part.toolCallId} part={part as ToolPart} />
+        return null
+      })}
+    </div>
+  )
+}
+
+function UserMessage({ message }: { message: UIMessage }) {
+  const text = message.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
+  return (
+    <div className="flex justify-end">
+      <div className="max-w-[85%] rounded-2xl bg-muted px-4 py-2 text-sm whitespace-pre-wrap">{text}</div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Page
+// ---------------------------------------------------------------------------
+
+export default function ChatPage() {
+  const { messages, sendMessage, status, error, regenerate, stop, clearError } = useChat({ transport })
+  const busy = status === 'submitted' || status === 'streaming'
+
+  const send = (text: string) => {
+    const t = text.trim()
+    if (t) void sendMessage({ text: t })
+  }
+
+  // "Ask about this" on hypothesis pages and the home prompt link here with ?q=.
+  // Send it once, then drop it from the URL so a reload does not resend it.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const sentQ = useRef<string | null>(null)
+  useEffect(() => {
+    const q = searchParams.get('q')
+    if (!q || sentQ.current === q) return
+    sentQ.current = q
+    send(q)
+    setSearchParams(
+      (p) => {
+        p.delete('q')
+        return p
+      },
+      { replace: true },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams])
+
+  // Follow the conversation as it grows.
+  const endRef = useRef<HTMLDivElement>(null)
+  const last = messages.at(-1)
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messages.length, last?.parts.length, status])
+
+  const handleSubmit = (m: PromptInputMessage) => send(m.text)
+
+  return (
+    <div className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-3xl flex-col px-4">
+      <main className="flex-1 space-y-6 py-8">
+        {messages.length === 0 ? (
+          <div className="pt-10 text-center">
+            <h1 className="text-2xl font-semibold tracking-tight">Ask the LUCID assistant</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              It searches the literature, reads the experiment write-ups, and looks up the hypotheses, RNA-seq and mutation data, and shows what it used.
+            </p>
+            <div className="mx-auto mt-8 grid max-w-2xl gap-2 sm:grid-cols-2">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => send(s)}
+                  className="rounded-lg border p-3 text-left text-sm hover:border-foreground/30 hover:bg-muted/50"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          messages.map((m, i) =>
+            m.role === 'user' ? (
+              <UserMessage key={m.id} message={m} />
+            ) : (
+              <AssistantMessage key={m.id} message={m} streaming={busy && i === messages.length - 1} />
+            ),
+          )
+        )}
+
+        {status === 'submitted' && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Spinner /> Thinking…
+          </div>
+        )}
+
+        {error && (
+          <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="flex-1">{error.message || 'Something went wrong.'}</div>
+            <button
+              type="button"
+              onClick={() => {
+                clearError()
+                void regenerate()
+              }}
+              className="flex items-center gap-1 rounded border border-destructive/40 px-2 py-0.5 text-xs hover:bg-destructive/10"
+            >
+              <RotateCcw className="h-3 w-3" /> Retry
+            </button>
+          </div>
+        )}
+        <div ref={endRef} />
+      </main>
+
+      <div className="sticky bottom-0 bg-background pt-2 pb-4">
+        <PromptInput onSubmit={handleSubmit}>
+          <PromptInputBody>
+            <PromptInputTextarea placeholder="Ask about the hypotheses or the data…" />
+          </PromptInputBody>
+          <PromptInputFooter className="justify-between">
+            <span className="text-xs text-muted-foreground">
+              Answers come from the site's data and can be wrong; check the charts.
+            </span>
+            <PromptInputSubmit status={status === 'error' ? 'ready' : status} onStop={stop} />
+          </PromptInputFooter>
+        </PromptInput>
+      </div>
+    </div>
+  )
+}

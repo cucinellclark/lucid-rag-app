@@ -1,7 +1,7 @@
 # Interface Plan — `lucid-rag-app-dev`
 
 - **Written:** 2026-11-29
-- **Status:** Phase 1 done, accepted and committed on 2026-11-29 (evidence links still to curate). Phase 2 model tests passed and its build spec is in `CHAT_TOOLS_PLAN.md`; implementation not started. Phases 3–4 not started.
+- **Status:** Phase 1 done, accepted and committed on 2026-11-29 (evidence links still to curate). Phase 2 implemented on 2026-11-29 following `CHAT_TOOLS_PLAN.md` (all 7 steps; see its status for details): `/chat` replaces `/rag`, with 10 tools. Steps 1–3 were checked in the running app; the rest await that check, and the work is not committed. Phases 3–4 not started.
 - **Scope:** `lucid-rag-app-dev` only. `lucid-rag-app` is being replaced and gets no changes.
 - **Related plans:** `CHAT_TOOLS_PLAN.md` (the Phase 2 build spec, next to this file), `AUTH_PLAN.md`, `EXPERIMENTS_PLAN.md`, `MACHINE_MIGRATION.md`. `AUTH_PLAN.md`, `EXPERIMENTS_PLAN.md` and `MACHINE_MIGRATION.md` are outside this repo, in the `WebApp/` folder that contains it.
 
@@ -25,14 +25,14 @@ The person using the session starts and restarts the app. A code edit or a data 
 | Hypotheses | Only in the static `/graph` page, outside the React app. Not linked to any experiment or chart. | `graph/index.html`, served by `lucid_rag/app/main.py` |
 | Data explorers | Gene Explorer, Single Cell, DNA Mutations, Cell Painting. Each has a JSON API. | `lucid_rag/app/{expression,pathway,scrna,mutations,cellpainting}.py` |
 | Experiments | Markdown posts with a metadata registry. Each post lists NFS paths as `sources`. | `frontend/src/experiments/registry.ts` |
-| Files | No file browsing. Globus is not referenced anywhere in the code. | — |
+| Files | `/files` folder browser and plate viewer over the Globus index (Phase 3, Part 1, 2026-12-01). | `frontend/src/pages/FilesPage.tsx`, `frontend/src/lib/globus.ts` |
 
 Facts the phases below rely on:
 
 - **Hypothesis data** is in `../lucid-open-problems-graph/graph_data.json`, beside this repo: 242 nodes and 370 edges. Node types include `aim` (3), `phyp` (13 proposal hypotheses, H1a–H3d), `hyp` (31 mechanistic), `ghyp` (94 granular) and `orq` (10 open problems). Every node has `id`, `label`, `blurb`, `detail`, `eyebrow`, `tag`, `layer`, `link`.
 - **The app's graph copy is the current one.** `graph/index.html` (2026-10-02) differs from `../lucid-open-problems-graph/index.html` (2026-08-11) only in interface code (Home button, favicon, plurals). The embedded data is identical to `graph_data.json`.
-- **pydantic-ai is not installed.** `lucid_rag/app/agent.py` imports it, but nothing imports `agent.py`, and pydantic-ai is in neither `pyproject.toml` nor `uv.lock` (checked 2026-11-29). Phase 2 adds `pydantic-ai-slim[openai]`; it was tested at version 2.77.0.
-- **Today's answer model** is `RedHatAI/Llama-4-Scout-17B-16E-Instruct-FP8-dynamic`, hardcoded in `frontend/src/lib/api.ts`, on the gateway at `LLM_GATEWAY_URL` (mango, port 8003).
+- **pydantic-ai is not installed** (true when written; Phase 2 installed 2.77.0). `lucid_rag/app/agent.py` imports it, but nothing imports `agent.py`, and pydantic-ai is in neither `pyproject.toml` nor `uv.lock` (checked 2026-11-29). Phase 2 adds `pydantic-ai-slim[openai]`; it was tested at version 2.77.0.
+- **Today's answer model** (until Phase 2 removed the RAG page) is `RedHatAI/Llama-4-Scout-17B-16E-Instruct-FP8-dynamic`, hardcoded in `frontend/src/lib/api.ts`, on the gateway at `LLM_GATEWAY_URL` (mango, port 8003).
 - **The chat model for now** is `Qwen3.6-35B-A3B` at `http://mango.cels.anl.gov:8004/v1` (vLLM, OpenAI-compatible, 131,072-token context, no API key needed). Tested on 2026-11-29:
   - Tool calling works: a request with one function tool came back with `finish_reason: tool_calls` and well-formed arguments.
   - It is a reasoning model. Thinking arrives in a separate `reasoning` field and counts against `max_tokens`. One run with `max_tokens: 300` spent the whole budget thinking and returned no tool call; the same request with 2,000 succeeded using 182 tokens.
@@ -49,7 +49,7 @@ No new infrastructure. This is the first piece of work.
 
 - Add one layout component with a top bar: **Chat, Hypotheses, Experiments, Data, Library**.
   - **Data** is a menu holding Gene Explorer, Single Cell, DNA Mutations and Cell Painting.
-  - **Chat** points at `/rag` until Phase 2 replaces it.
+  - **Chat** points at `/rag` until Phase 2 replaces it. (Done: it points at `/chat`, and `/rag` redirects there.)
 - Wrap every route in `App.tsx` with the layout and remove the per-page Home buttons.
 
 ### Hypothesis data
@@ -79,7 +79,7 @@ The pages show the network, not columns. `/graph` already draws all 242 nodes wi
 - Linked open problems and mechanistic hypotheses.
 - Granular hypotheses classified under it, with their classification rationale.
 - **Evidence panel:** linked experiment posts, and pinned live charts (a gene or pathway rendered with the existing `ExpressionChart` and `PathwayChart`).
-- An **Ask about this** button. It links to `/rag` with the hypothesis as the query until Phase 2.
+- An **Ask about this** button. It links to `/rag` with the hypothesis as the query until Phase 2. (Done: it links to `/chat?q=`.)
 - A link to the same node in the graph view.
 
 ### Evidence links are curated
@@ -198,41 +198,112 @@ Limits of the tests:
 - Port 8004 on mango is a new dependency. Add it to `MACHINE_MIGRATION.md` and `.env.example`.
 - The single-cell database has an unverified page-text check from the 2026-10-22 rebuild. Chat should not present single-cell results more confidently than the page does.
 
-## Phase 3 — Globus file browser
+## Phase 3 — Globus data browser
 
-### Listing
+Revised 2026-12-01. Part 1 is built. Parts 2–4 are the plan.
 
-HTTPS access cannot list directories, so the app needs its own index.
+### Where the data is (settled 2026-12-01)
 
-- A script walks the collection root and writes **one small listing per directory**, not one large manifest. The browser fetches a listing only when that folder is opened.
-- If the collection root is mounted on this machine, the script is a plain filesystem walk. If not, it calls the Globus Transfer API `ls` operation, which needs a registered Globus app.
-- The listings can be served by the app, or written into the collection itself and fetched over HTTPS like any other file.
-- The index is only as fresh as the last run. Show the crawl date in the browser.
+- The collection is "LUCID II" (guest collection `044e3140-b9e3-4d75-9d75-04b7eac74816`) on Polaris. Its root is `/lus/eagle/projects/LUCID/ANL_Experimental_Data/ProcessedSequencingData`.
+  - It is not mounted on this machine, and `/nfs/ml_lab/projects/ml_lab/LUCID` is a different place.
+  - Files are fetched by the browser straight from `https://g-f2ed27.fd635.8443.data.globus.org`. CORS is open and byte ranges work.
+- HTTPS access can't list folders, so a crawler on Polaris writes an index into the collection under `_lucid_index/`: `_meta.json`, `_search.jsonl` and `tree/<path>/_listing.json`.
+  - The full format is in `WebApp/WEB_APP_HANDOFF.md`.
+  - The index is rebuilt by hand on Polaris (cron isn't allowed on the login nodes). The page shows when it was built.
+- The cell-painting subset is 154 measurements, each extracted beside its original ZIP. For each measurement, every well and channel is kept, but only the centre field and the middle z-plane.
+  - Each measurement folder has `subset.json`, `Images/*.tiff` (16-bit) and `thumbs/` (540 px PNG previews, RGB composites and `thumbs.json`).
+- Anyone with the URL can read the whole collection. Whether that is acceptable for unpublished data is still open (decision 4).
 
-### Image folders
+### Part 1 — Folder browser (built 2026-12-01, uncommitted)
 
-- A folder of microscopy images becomes **one summary entry**: file count, total size, and the filename pattern (for example `{well}_f{field}_ch{channel}.tiff`). Individual image files are not indexed.
-- The app builds an image's URL from plate, well, field and channel.
-- Image sets are browsed by experiment structure: a plate map, then fields and channels for a well. `NucleusGallery`, `FieldViewer` and the nuclei catalog in `cellpainting.py` are the starting point.
-- Raw 16-bit TIFFs do not display in a browser. The viewer shows a server-rendered PNG preview (the Cell Painting backend already has a preview cache) and offers the original as a download.
+The page at `/files/*` follows the folders on disk. The `Files` link in the top bar points to it.
 
-### Browser page — `/files`
+- Folder tree, file table and breadcrumbs. The URL is the Globus path, and `?f=` selects a file.
+- Search over `_search.jsonl` (`?q=`). Every word in the query must match.
+- File preview:
+  - CSV, TSV and tab-separated `.txt` show the first 100 rows as a table, read with a 64 KB range request.
+  - Other text files show their first 64 KB.
+  - Images, PDFs and HTML show inline. HTML is sandboxed, with no scripts.
+  - Download and Open links go straight to Globus. Large archives are download-only.
+- Plate viewer, for any folder with a `subset.json`:
+  - The plate map shows each well as the composite or as one chosen channel.
+  - Clicking a well shows every channel at full size, with a link to download each 16-bit TIFF.
+  - Image files are named from `subset.json`, never from `pattern`, because the middle z-plane differs by channel.
+- Files: `frontend/src/lib/globus.ts`, `frontend/src/pages/FilesPage.tsx`, `frontend/src/components/files/{FilePreview,PlateViewer}.tsx`.
+- Known issues:
+  - The tree keeps the order of the listing, but the table sorts alphabetically.
+  - Phase-contrast (ch1) thumbnails come out almost black: the window in `thumbs.json` is about 0–65,000. That has to be fixed on Polaris.
+  - The plate grid always draws every column of the plate, even when only a few were imaged.
 
-- Folder tree and file table, with search over the listings.
-- Inline preview for CSV and TSV (first rows by byte range), PNG and JPEG, HTML and PDF.
-- Download links point straight at the Globus URL.
-- Each experiment's `sources` paths become links into the browser. This needs a mapping from NFS path to collection path.
+**What users said:** they like the plate viewer, but browsing is tedious. It takes about six clicks through timestamped folder names to reach a plate, the same pattern repeats in every experiment, and nothing says which week, campaign or dose a plate or well belongs to.
 
-### Chat tools
+### Part 2 — Organize by experiment and assay
 
-- `list_files` and `search_files` over the listings and image-set summaries.
-- `preview_file` for small tables.
+**Built 2026-12-01 (uncommitted).** Routes:
+- `/files`: experiment cards
+- `/files/e/:id?tab=`: experiment page
+- `/files/p/<path>`: plate page
+- `/files/browse/<path>`: the Part 1 browser. Old `/files/<path>` links redirect here.
+
+Files: `frontend/src/lib/catalog.ts`, `frontend/src/files/{labels,links}.ts`, `frontend/src/pages/files/*`, `frontend/src/components/files/FilesHeader.tsx`.
+
+Not done yet:
+- skipping single-child folders in the browser
+- doses per well (no source)
+- the "same well across weeks" strip
+
+Keep the folders as the source of truth and lay a catalog over them. Every catalog item stores its Globus path, so links stay stable and nothing moves on Polaris.
+
+**Pages**
+
+- **`/files` home** shows one card per experiment.
+  - Cell type, weeks, doses and lab come from the table in the root `metadata.txt`, and are carried into the catalog.
+  - Each card shows how much data the experiment has per assay, e.g. "27 plates · RNA-seq tables · 8 sequencing archives".
+  - Folders that are not experiments (`Cell_Painting_Calibration`, `N20_Super_Res_H2AX`, `RUFUS_reference`, `example_pipeline`, the Cytation pilots) go under **Other data**.
+- **`/files/e/:experiment`** has one tab per assay:
+  - **Cell painting:** a gallery of plates. Each card has a composite cover image, a readable label (e.g. "Week 4 · plate 1", "Campaign 1 · S3", "Trial 3"), the date and the number of wells. A card opens the plate viewer.
+  - **RNA-seq:** the counts, TPM and diffexp tables, with the preview from Part 1 and a link to the Gene Explorer.
+  - **Sequencing and variation:** archives with their sizes. These are download-only, with a note to use a Globus transfer for big files.
+  - **Single cell, γH2AX and other image sets:** whatever this experiment has.
+  - **About:** the experiment's `experiment.txt`.
+  - **All files:** the Part 1 browser, opened at the experiment's folder.
+- **`/files/p/<plate path>`** is the plate page: the plate viewer, the plate's labels and its neighbours (previous and next plate in the same series).
+- Every catalog item has a **Show in folders** link into Part 1.
+
+**Fixes to the folder browser itself**
+
+- Skip through folders that hold nothing but one subfolder (e.g. `hs/<uuid>/`).
+- Show measurement folders by their readable label, with the folder name underneath.
+
+**Where the data comes from**
+
+- **`_lucid_index/catalog.json`**, written by the Polaris crawler (prompt: `WebApp/POLARIS_CATALOG_PROMPT.md`). It has one entry per experiment and one per plate, with fields from `subset.json` and labels parsed from the folder names. The page loads it in one request.
+- **`frontend/src/files/labels.ts`**, kept in this repo and reviewed by hand. It overrides the parsed labels (week, campaign, sample, trial) wherever the parsing is wrong or missing.
+
+**Not in the data: which dose each well got.** The Harmony layout files (`Assaylayout/*.xml`) have empty values for every layer. Doses per well can only come from the lab.
+
+- Once a well-to-dose map exists for a plate series, it goes in `labels.ts`.
+- The plate map then shows each well's dose.
+- A **"same well across weeks"** strip becomes possible: one channel, one dose, every plate in a series side by side.
+
+### Part 3 — Links from the rest of the site
+
+- Each experiment post's `sources` link to its catalog page. The local paths in `registry.ts` don't match the collection, so this needs a mapping from each post to its experiment folder (e.g. the recovery posts → `RPE1_Recovery_Experiment1`).
+- The Cell Painting explorer could show the Globus thumbnails for the plates it covers.
+- Each hypothesis's evidence links can point to plates and tables.
+
+### Part 4 — Chat tools
+
+- `list_files` and `search_files`, over the catalog and `_search.jsonl`.
+- `preview_file` for small tables, using the same range read as the browser.
+- `find_plates`, to search plates by experiment, week or label.
 
 ### Decisions for this phase
 
-1. **Which directory the collection root maps to, and whether it is mounted on this machine.**
-2. How the image folders are laid out and named.
-3. Whether public read access to the collection is intended, given that it holds unpublished data.
+1. ~~Which directory the collection root maps to, and whether it is mounted on this machine.~~ Settled: Polaris, not mounted (see above).
+2. ~~How the image folders are laid out and named.~~ Settled: see `WEB_APP_HANDOFF.md`.
+3. Where the well-to-dose mapping comes from, and whether to wait for it. **Recommended:** launch Part 2 with plate labels only, and add doses per series as the lab provides them.
+4. Whether public read access to the collection is intended, given that it holds unpublished data. Without an answer, the browser stays internal.
 
 ## Phase 4 — Deepen
 
@@ -247,7 +318,7 @@ HTTPS access cannot list directories, so the app needs its own index.
 |---|---|---|
 | 1. Navigation and hypotheses | Nothing | No (the three decisions can be settled while building) |
 | 2. Chat | Phase 1 hypothesis data, for two of the tools | No |
-| 3. Globus browser | Nothing; chat file tools need Phase 2 | Collection root path |
+| 3. Globus browser | Part 1 done. Part 2 needs `catalog.json` from Polaris. Part 4 needs Phase 2. | Well doses (only for dose labels); public access |
 | 4. Deepen | Phases 1–3 | — |
 
 Phases 2 and 3 are independent of each other and can be done in either order.

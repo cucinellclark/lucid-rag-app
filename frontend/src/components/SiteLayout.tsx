@@ -16,9 +16,8 @@ const DATA_TOOLS = [
   { label: 'Cell Painting', to: '/cellpainting', hint: 'H2AX and 53BP1 nuclei' },
 ]
 
-// Chat points at the RAG page until /chat replaces it (INTERFACE_PLAN.md, Phase 2).
 const NAV = [
-  { label: 'Chat', to: '/rag' },
+  { label: 'Chat', to: '/chat' },
   { label: 'Hypotheses', to: '/hypotheses' },
   { label: 'Experiments', to: '/experiments' },
 ]
@@ -60,6 +59,9 @@ export default function SiteLayout() {
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+          <NavLink to="/files" className={({ isActive }) => linkClass(isActive)}>
+            Files
+          </NavLink>
           <NavLink to="/library" className={({ isActive }) => linkClass(isActive)}>
             Library
           </NavLink>

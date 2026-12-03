@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import GeneSearch from '@/components/GeneSearch'
 import ScrnaOverview from '@/components/ScrnaOverview'
 import ScrnaPathwayBrowser from '@/components/ScrnaPathwayBrowser'
@@ -13,7 +14,7 @@ import {
   type ScrnaGeneResponse,
   type ScrnaPathwayResponse,
 } from '@/lib/api'
-import { scrnaPhaseLabel, type ScrnaCollectionId, type ScrnaSource } from '@/lib/scrna'
+import { SCRNA_COLLECTIONS, scrnaPhaseLabel, type ScrnaCollectionId, type ScrnaSource } from '@/lib/scrna'
 
 type Mode = 'overview' | 'gene' | 'pathway'
 
@@ -33,6 +34,16 @@ export default function SingleCellPage() {
   const [error, setError] = useState<string | null>(null)
   const requestId = useRef(0)
 
+  // The URL holds the current search (?gene=, or ?pathway=&collection=, plus
+  // source=abc for the pooled view) so it can be linked to, for example from
+  // chat. lastUrlSearch stops writing the URL from starting a new load.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const lastUrlSearch = useRef<string | null>(null)
+  const writeUrl = useCallback((params: Record<string, string>) => {
+    lastUrlSearch.current = new URLSearchParams(params).toString()
+    setSearchParams(params, { replace: true })
+  }, [setSearchParams])
+
   const selectMode = (next: Mode) => {
     if (next === mode) return
     setMode(next)
@@ -51,13 +62,14 @@ export default function SingleCellPage() {
       if (request !== requestId.current) return
       setGeneResult(data)
       setGeneInput(data.gene)
+      writeUrl({ gene: data.gene })
     } catch (err: unknown) {
       if (request !== requestId.current) return
       setError(err instanceof Error ? err.message : 'An error occurred')
     } finally {
       if (request === requestId.current) setLoading(false)
     }
-  }, [geneInput])
+  }, [geneInput, writeUrl])
 
   const doPlotPathway = useCallback(async (library: ScrnaCollectionId, pathway: string, view: ScrnaSource) => {
     const request = ++requestId.current
@@ -68,13 +80,41 @@ export default function SingleCellPage() {
       const data = await fetchScrnaPathway(library, pathway, view)
       if (request !== requestId.current) return
       setPathwayResult(data)
+      writeUrl({
+        pathway: data.pathway,
+        collection: data.collection,
+        ...(data.source === 'abc' ? { source: 'abc' } : {}),
+      })
     } catch (err: unknown) {
       if (request !== requestId.current) return
       setError(err instanceof Error ? err.message : 'An error occurred')
     } finally {
       if (request === requestId.current) setLoading(false)
     }
-  }, [])
+  }, [writeUrl])
+
+  // Run the search the URL asks for: on load, and when a link changes it.
+  useEffect(() => {
+    const key = searchParams.toString()
+    if (key === lastUrlSearch.current) return
+    lastUrlSearch.current = key
+    const gene = searchParams.get('gene')?.trim()
+    const pathway = searchParams.get('pathway')?.trim()
+    if (gene) {
+      setMode('gene')
+      setGeneInput(gene)
+      void doPlotGene(gene)
+    } else if (pathway) {
+      const next = SCRNA_COLLECTIONS.find((c) => c.id === searchParams.get('collection'))?.id ?? 'hallmark'
+      const view: ScrnaSource = searchParams.get('source') === 'abc' ? 'abc' : 'contrast'
+      setMode('pathway')
+      setCollection(next)
+      setSource(view)
+      void doPlotPathway(next, pathway, view)
+    }
+    // doPlotGene changes with the typed input; only the URL should trigger this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams])
 
   const handleGeneSelect = useCallback((gene: string) => {
     setGeneInput(gene)

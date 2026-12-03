@@ -6,9 +6,10 @@ proposal hypotheses, mechanistic hypotheses, granular hypotheses and open
 problems, and the edges between them.
 
 It also checks every hypothesis id the site references by hand: the
-`hypotheses: [...]` lists in frontend/src/experiments/registry.ts and the
-entries in frontend/src/experiments/hypothesis-pins.json. Any id missing from
-the graph fails the build.
+`hypotheses` lists of the experiments in frontend/public/experiments.json
+(built from the registry by scripts/build_experiments.mjs; run that first) and
+the entries in frontend/src/experiments/hypothesis-pins.json. Any id missing
+from the graph fails the build.
 
 Usage:
     python scripts/build_hypotheses.py [--source PATH] [--out PATH] [--check]
@@ -20,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -28,7 +28,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_SOURCE = REPO.parent / "lucid-open-problems-graph" / "graph_data.json"
 DEFAULT_OUT = REPO / "frontend" / "public" / "hypotheses.json"
-REGISTRY = REPO / "frontend" / "src" / "experiments" / "registry.ts"
+EXPERIMENTS = REPO / "frontend" / "public" / "experiments.json"
 PINS = REPO / "frontend" / "src" / "experiments" / "hypothesis-pins.json"
 
 NODE_TYPES = ("aim", "phyp", "hyp", "ghyp", "orq")
@@ -103,11 +103,14 @@ def build(source: Path) -> dict:
 def referenced_ids() -> list[tuple[str, str]]:
     """(id, where) for every hypothesis id the site references by hand."""
     refs: list[tuple[str, str]] = []
-    text = REGISTRY.read_text()
-    for m in re.finditer(r"\bhypotheses\s*:\s*\[([^\]]*)\]", text):
-        line = text.count("\n", 0, m.start()) + 1
-        for hid in re.findall(r"['\"]([^'\"]+)['\"]", m.group(1)):
-            refs.append((hid, f"registry.ts:{line}"))
+    if not EXPERIMENTS.exists():
+        raise BuildError(
+            f"{EXPERIMENTS.name} not found; "
+            "run node scripts/build_experiments.mjs first"
+        )
+    for e in json.loads(EXPERIMENTS.read_text())["experiments"]:
+        for hid in e.get("hypotheses") or []:
+            refs.append((hid, f"{EXPERIMENTS.name}: {e['slug']}"))
     if PINS.exists():
         pins = json.loads(PINS.read_text())
         if not isinstance(pins, list):

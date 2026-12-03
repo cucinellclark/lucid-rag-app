@@ -24,12 +24,12 @@ export default function LandingPage() {
 
   return (
     <main className="mx-auto max-w-7xl px-4 pb-10 pt-6">
-      {/* Chat prompt: submits to /rag until /chat exists (INTERFACE_PLAN.md, Phase 2). */}
+      {/* Chat prompt: opens /chat with the question. */}
       <form
         className="mx-auto max-w-2xl"
         onSubmit={(e) => {
           e.preventDefault()
-          if (q.trim()) navigate(`/rag?q=${encodeURIComponent(q.trim())}`)
+          if (q.trim()) navigate(`/chat?q=${encodeURIComponent(q.trim())}`)
         }}
       >
         <h1 className="mb-3 text-center text-2xl font-semibold tracking-tight">LUCID Knowledge Base</h1>

@@ -24,9 +24,8 @@ uv.lock
 
 # Data / corpus
 corpus/
-data/*.db
-data/*.sqlite
-data/cellpainting_preview_cache/
+# Local data: databases, sources and caches are copied by hand, never committed.
+data/
 
 # Runtime logs
 logs/

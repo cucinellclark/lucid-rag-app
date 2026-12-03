@@ -14,6 +14,7 @@ dependencies = [
     "aiosqlite>=0.20.0",
     "numpy>=2.4.6",
     "pillow>=12.3.0",
+    "pydantic-ai-slim[openai]>=2.77.0",
 ]
 
 [dependency-groups]

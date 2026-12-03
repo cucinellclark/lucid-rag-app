@@ -1,0 +1,297 @@
+"""The chat agent and /api/chat stream, with scripted models and no network.
+
+A FunctionModel stands in for Qwen. The tool it calls (get_hypothesis) reads
+frontend/public/hypotheses.json, so these tests need no database.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+import json
+from typing import TYPE_CHECKING, Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.messages import (
+    ModelRequest,
+    ModelResponse,
+    ToolCallPart,
+    ToolReturnPart,
+)
+from pydantic_ai.models.function import (
+    AgentInfo,
+    DeltaThinkingPart,
+    DeltaToolCall,
+    FunctionModel,
+)
+
+from lucid_rag.app import chat, chat_tools
+from lucid_rag.app.config import get_settings
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
+    from pydantic_ai.messages import ModelMessage
+
+needs_hypotheses = pytest.mark.skipif(
+    not chat_tools.HYPOTHESES_JSON.exists(),
+    reason=f"hypotheses.json not found: {chat_tools.HYPOTHESES_JSON}",
+)
+
+# What a FunctionModel stream yields: text, or tool-call and thinking deltas.
+Stream = Any
+
+
+def _client(monkeypatch: pytest.MonkeyPatch, model: FunctionModel) -> TestClient:
+    agent = chat.build_agent(model)
+    monkeypatch.setattr(chat, "get_agent", lambda: agent)
+    app = FastAPI()
+    app.include_router(chat.router)
+    return TestClient(app)
+
+
+def _body(*turns: tuple[str, str]) -> dict[str, Any]:
+    return {
+        "trigger": "submit-message",
+        "id": "chat-1",
+        "messages": [
+            {"id": f"m{i}", "role": role, "parts": [{"type": "text", "text": text}]}
+            for i, (role, text) in enumerate(turns)
+        ],
+    }
+
+
+def _chunks(client: TestClient, body: dict[str, Any]) -> list[dict[str, Any]]:
+    res = client.post("/api/chat", json=body)
+    assert res.status_code == 200, res.text
+    out = []
+    for line in res.text.splitlines():
+        if line.startswith("data: ") and line != "data: [DONE]":
+            out.append(json.loads(line[len("data: ") :]))
+    return out
+
+
+def _text(chunks: list[dict[str, Any]]) -> str:
+    return "".join(c["delta"] for c in chunks if c["type"] == "text-delta")
+
+
+def _has_tool_result(messages: list[ModelMessage]) -> bool:
+    return any(
+        isinstance(m, ModelRequest)
+        and any(isinstance(p, ToolReturnPart) for p in m.parts)
+        for m in messages
+    )
+
+
+def test_agent_registers_every_tool_with_a_schema() -> None:
+    seen: list[AgentInfo] = []
+
+    async def stream(
+        messages: list[ModelMessage], info: AgentInfo
+    ) -> AsyncIterator[str]:
+        seen.append(info)
+        yield "ok"
+
+    agent = chat.build_agent(FunctionModel(stream_function=stream))
+
+    async def go() -> None:
+        async with agent.run_stream("hi") as r:
+            await r.get_output()
+
+    asyncio.run(go())
+    tools = {t.name: t for t in seen[0].function_tools}
+    funcs = {f.__name__: f for f in chat_tools.TOOLS}
+    assert set(tools) == {f.__name__ for f in chat_tools.TOOLS}
+    for t in tools.values():
+        assert t.description and len(t.description) > 40, t.name
+        assert t.parameters_json_schema.get("type") == "object", t.name
+        takes_args = any(
+            name != "ctx" for name in inspect.signature(funcs[t.name]).parameters
+        )
+        assert bool(t.parameters_json_schema.get("properties")) == takes_args, t.name
+    assert seen[0].instructions and "LUCID" in seen[0].instructions
+
+
+@needs_hypotheses
+def test_stream_parts_in_order(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    instructions: list[str | None] = []
+
+    async def stream(messages: list[ModelMessage], info: AgentInfo) -> Stream:
+        instructions.append(info.instructions)
+        if not _has_tool_result(messages):
+            yield {0: DeltaThinkingPart(content="Look up H1c first.")}
+            yield {
+                1: DeltaToolCall(
+                    name="get_hypothesis", json_args='{"id": "H1c"}', tool_call_id="c1"
+                )
+            }
+        else:
+            yield "\n\n"
+            yield "H1c is the state-dependent gate."
+
+    client = _client(monkeypatch, FunctionModel(stream_function=stream))
+    with caplog.at_level("INFO", logger="lucid_rag.app.chat"):
+        chunks = _chunks(client, _body(("user", "What is H1c?")))
+    types = [c["type"] for c in chunks]
+
+    def first(t: str) -> int:
+        assert t in types, f"{t} missing from {types}"
+        return types.index(t)
+
+    assert types[0] == "start"
+    assert (
+        first("reasoning-start")
+        < first("tool-input-start")
+        < first("tool-input-available")
+        < first("tool-output-available")
+        < first("text-start")
+        < first("finish")
+    )
+    assert "error" not in types
+
+    call = chunks[first("tool-input-available")]
+    assert call["toolName"] == "get_hypothesis"
+    assert call["input"] == {"id": "H1c"}
+    output = chunks[first("tool-output-available")]["output"]
+    assert output["id"] == "h1c-p"
+    assert output["view"] == {"kind": "hypothesis", "id": "h1c-p"}
+
+    # Qwen's leading blank lines are dropped.
+    assert _text(chunks) == "H1c is the state-dependent gate."
+    # The system prompt reaches every model request.
+    assert len(instructions) == 2
+    assert all(i and chat.SYSTEM_PROMPT.strip() in i for i in instructions)
+
+    # One log line per turn, with counts and no message content.
+    turns = [r.getMessage() for r in caplog.records if "chat turn" in r.getMessage()]
+    assert len(turns) == 1
+    assert "outcome=ok tools=[get_hypothesis] requests=2" in turns[0]
+    assert "H1c" not in turns[0]
+
+
+def test_history_keeps_instructions(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[int, str | None]] = []
+
+    async def stream(messages: list[ModelMessage], info: AgentInfo) -> Stream:
+        seen.append((len(messages), info.instructions))
+        yield "Second answer."
+
+    client = _client(monkeypatch, FunctionModel(stream_function=stream))
+    chunks = _chunks(
+        client,
+        _body(("user", "first"), ("assistant", "First answer."), ("user", "second")),
+    )
+    assert _text(chunks) == "Second answer."
+    n_messages, instructions = seen[0]
+    assert n_messages == 3  # the browser's history reached the model
+    assert instructions and "LUCID" in instructions
+
+
+@needs_hypotheses
+def test_request_limit_ends_with_plain_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = 0
+
+    async def stream(messages: list[ModelMessage], info: AgentInfo) -> Stream:
+        nonlocal calls
+        calls += 1
+        args = json.dumps({"id": "H1c"})
+        yield {
+            0: DeltaToolCall(
+                name="get_hypothesis", json_args=args, tool_call_id=f"c{calls}"
+            )
+        }
+
+    monkeypatch.setattr(get_settings(), "chat_request_limit", 3)
+    client = _client(monkeypatch, FunctionModel(stream_function=stream))
+    chunks = _chunks(client, _body(("user", "loop forever")))
+    types = [c["type"] for c in chunks]
+    assert calls == 3
+    assert "error" not in types
+    assert _text(chunks) == chat.LIMIT_MESSAGE
+    finish = next(c for c in chunks if c["type"] == "finish")
+    assert finish.get("finishReason") == "length"
+
+
+def test_model_down_is_a_short_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def stream(messages: list[ModelMessage], info: AgentInfo) -> Stream:
+        raise ModelHTTPError(503, "qwen", body="http://internal-host:8004 refused")
+        yield ""  # pragma: no cover - makes this an async generator
+
+    client = _client(monkeypatch, FunctionModel(stream_function=stream))
+    chunks = _chunks(client, _body(("user", "hi")))
+    errors = [c for c in chunks if c["type"] == "error"]
+    assert [e["errorText"] for e in errors] == [chat.MODEL_DOWN_MESSAGE]
+    assert "internal-host" not in json.dumps(chunks)
+
+
+def test_history_with_tool_parts_round_trips(monkeypatch: pytest.MonkeyPatch) -> None:
+    # What useChat sends back on the second turn: the first answer's reasoning,
+    # tool call with its output, and text, as UI message parts.
+    seen: list[list[ModelMessage]] = []
+
+    async def stream(messages: list[ModelMessage], info: AgentInfo) -> Stream:
+        seen.append(messages)
+        yield "Follow-up answer."
+
+    assistant = {
+        "id": "a1",
+        "role": "assistant",
+        "parts": [
+            {"type": "step-start"},
+            {"type": "reasoning", "text": "Look it up.", "state": "done"},
+            {
+                "type": "tool-get_hypothesis",
+                "toolCallId": "c1",
+                "state": "output-available",
+                "input": {"id": "H1c"},
+                "output": {
+                    "id": "h1c-p",
+                    "view": {"kind": "hypothesis", "id": "h1c-p"},
+                },
+            },
+            {"type": "step-start"},
+            {
+                "type": "text",
+                "text": "H1c is the state-dependent gate.",
+                "state": "done",
+            },
+        ],
+    }
+    body = {
+        "trigger": "submit-message",
+        "id": "chat-1",
+        "messages": [
+            {
+                "id": "u1",
+                "role": "user",
+                "parts": [{"type": "text", "text": "What is H1c?"}],
+            },
+            assistant,
+            {
+                "id": "u2",
+                "role": "user",
+                "parts": [{"type": "text", "text": "And its rivals?"}],
+            },
+        ],
+    }
+    client = _client(monkeypatch, FunctionModel(stream_function=stream))
+    chunks = _chunks(client, body)
+    assert "error" not in [c["type"] for c in chunks]
+    assert _text(chunks) == "Follow-up answer."
+    history = seen[0]
+    assert _has_tool_result(history)
+    calls = [
+        p
+        for m in history
+        if isinstance(m, ModelResponse)
+        for p in m.parts
+        if isinstance(p, ToolCallPart)
+    ]
+    assert [(c.tool_name, c.args_as_dict()) for c in calls] == [
+        ("get_hypothesis", {"id": "H1c"})
+    ]

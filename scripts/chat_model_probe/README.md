@@ -10,3 +10,9 @@ tools that return fixed data. Results from 2026-11-29 are in INTERFACE_PLAN.md,
         python scripts/chat_model_probe/pai_tests.py 3              # pydantic-ai, streamed
 
 Pass test names to run a subset, e.g. `raw_tests.py 3 T2 T4`.
+
+`live_chat.py` sends questions through the real `/api/chat` route and tools,
+mounted in a TestClient, so it needs no running app. It prints the stream part
+order, the tool calls and the answer.
+
+    uv run python scripts/chat_model_probe/live_chat.py "What is H1c?" "How does CDKN1A respond to dose?"

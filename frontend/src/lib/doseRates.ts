@@ -18,12 +18,12 @@ export interface DoseRateInfo {
   measuredMgyPerH: string
 }
 
-interface RatePair {
+export interface RatePair {
   predicted: string
   measured: string
 }
 
-const RATES: Record<string, RatePair> = {
+export const RATES: Record<string, RatePair> = {
   d0: { predicted: '0', measured: '—' },
   dA: { predicted: '0.001', measured: '0.36' },
   dB: { predicted: '0.01', measured: '0.20' },
@@ -38,7 +38,7 @@ const RATES: Record<string, RatePair> = {
 }
 
 /** Experiment 3 sample labels, mapped onto the dA–dE series. */
-const EXP3_TO_CAMPAIGN: Record<string, string> = {
+export const EXP3_TO_CAMPAIGN: Record<string, string> = {
   '0.001': 'dA',
   '0.01': 'dB',
   '0.1': 'dC',

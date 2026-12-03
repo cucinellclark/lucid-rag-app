@@ -16,7 +16,7 @@ _DATEFMT = "%H:%M:%S"
 
 
 def setup_logging(level: str = "INFO") -> None:
-    """Idempotent: safe to call from both the API app and the ingest CLI."""
+    """Idempotent: safe to call more than once."""
     logger = logging.getLogger("lucid_rag")
     logger.setLevel(level.upper())
     logger.propagate = False

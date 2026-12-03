@@ -27,7 +27,7 @@ Open your browser and go to:
 
 - **/** - Landing page (choose Documents or RAG)
 - **/documents** - Browse 29 documents in 3 categories
-- **/rag** - AI-powered search
+- **/chat** - Chat with the LUCID assistant (`/rag` redirects here)
 
 ## 🛑 Stop the Application
 

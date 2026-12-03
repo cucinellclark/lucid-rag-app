@@ -2,7 +2,7 @@
 
 The reference resolver and this web app read the same `.env`. Gateway credentials
 are optional at import time so the app (and tests) can be imported without them;
-they are only required when actually embedding or calling the LLM.
+they are only required when actually calling an upstream service.
 """
 
 from __future__ import annotations
@@ -23,11 +23,6 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # Embeddings gateway (OpenAI-compatible).
-    embeddings_base_url: str = "https://your-gateway.example/v1"
-    embeddings_api_key: str = ""
-    embeddings_model: str = "text-embedding-3-small"
-
     # LLM gateway (OpenAI-compatible) for the highlighting agent.
     llm_base_url: str = "https://your-gateway.example/v1"
     llm_api_key: str = ""
@@ -38,24 +33,19 @@ class Settings(BaseSettings):
     ragstack_api_key: str = ""
     llm_gateway_url: str = ""
 
-    # Data locations (relative paths resolve against the repo root).
-    lancedb_path: str = "corpus/lancedb"
-    lancedb_table: str = "chunks"
-    corpus_dir: str = "corpus/all_markdown"
-    references_csv: str = "corpus/references.csv"
-
-    # Chunking.
-    chunk_tokens: int = 500
-    chunk_overlap: int = 75
-
-    # Retrieval.
-    search_top_k_chunks: int = 30
-    search_top_k_papers: int = 10
-    # Max passages surfaced per paper (best-scoring first). <= 0 means no cap.
-    search_max_chunks_per_paper: int = 3
+    # Chat agent (/api/chat): an OpenAI-compatible vLLM server. Separate from
+    # llm_* (highlighting) and llm_gateway_url (the /llm-api proxy).
+    chat_base_url: str = "http://mango.cels.anl.gov:8004/v1"
+    chat_model: str = "Qwen3.6-35B-A3B"
+    chat_api_key: str = ""  # vLLM needs none
+    chat_max_tokens: int = 6000
+    # Model requests allowed per user turn (each tool round trip is one).
+    chat_request_limit: int = 8
 
     # CORS: allowed frontend origins (comma-separated in env if overridden).
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # Data locations (relative paths resolve against the repo root).
 
     # Gene Explorer expression database.
     expression_db_path: str = "data/lucid_expression.db"
@@ -84,18 +74,6 @@ class Settings(BaseSettings):
     def _abs(self, p: str) -> Path:
         path = Path(p)
         return path if path.is_absolute() else REPO_ROOT / path
-
-    @property
-    def lancedb_path_abs(self) -> Path:
-        return self._abs(self.lancedb_path)
-
-    @property
-    def corpus_dir_abs(self) -> Path:
-        return self._abs(self.corpus_dir)
-
-    @property
-    def references_csv_abs(self) -> Path:
-        return self._abs(self.references_csv)
 
     @property
     def expression_db_path_abs(self) -> Path:

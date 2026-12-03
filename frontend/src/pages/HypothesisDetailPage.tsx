@@ -37,7 +37,7 @@ function trail(g: HypothesisGraph, n: HNode): HNode[] {
 
 function askLink(n: HNode): string {
   const q = n.blurb ? `${n.label}: ${n.blurb}` : n.label
-  return `/rag?q=${encodeURIComponent(q)}`
+  return `/chat?q=${encodeURIComponent(q)}`
 }
 
 export default function HypothesisDetailPage() {
