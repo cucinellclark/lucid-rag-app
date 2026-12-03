@@ -17,7 +17,7 @@ BACKEND_PID=$!
 echo "Backend started (PID: $BACKEND_PID)"
 
 # Start frontend
-echo "Starting React frontend on port 8080..."
+echo "Starting React frontend on port 8020..."
 cd frontend
 npm run dev > ../logs/frontend.log 2>&1 &
 FRONTEND_PID=$!
@@ -31,7 +31,7 @@ echo $FRONTEND_PID > logs/frontend.pid
 echo ""
 echo "✓ LDKB (DEV) started successfully!"
 echo ""
-echo "Access at: http://localhost:8080"
+echo "Access at: http://localhost:8020"
 echo "API docs:  http://localhost:8040/docs"
 echo ""
 echo "To stop: ./stop.sh"
