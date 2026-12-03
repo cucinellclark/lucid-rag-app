@@ -9,6 +9,7 @@ NC='\033[0m'
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
+source scripts/ports.sh
 
 echo -e "${YELLOW}Stopping LDKB services...${NC}"
 
@@ -33,17 +34,18 @@ if [ -f "logs/frontend.pid" ]; then
     rm -f logs/frontend.pid
 fi
 
-# Fallback: stop by port
-BACKEND_PIDS=$(lsof -ti:8040 2>/dev/null)
+# Fallback: stop whatever listens on THIS checkout's ports, so other instances
+# on the host are left alone.
+BACKEND_PIDS=$(lsof -ti:"$API_PORT" 2>/dev/null)
 if [ ! -z "$BACKEND_PIDS" ]; then
-    echo -e "${YELLOW}Stopping FastAPI backend on port 8040...${NC}"
+    echo -e "${YELLOW}Stopping FastAPI backend on port $API_PORT...${NC}"
     kill -9 $BACKEND_PIDS
     echo -e "${GREEN}✓ Backend stopped${NC}"
 fi
 
-FRONTEND_PIDS=$(lsof -ti:8020 2>/dev/null)
+FRONTEND_PIDS=$(lsof -ti:"$WEB_PORT" 2>/dev/null)
 if [ ! -z "$FRONTEND_PIDS" ]; then
-    echo -e "${YELLOW}Stopping React frontend on port 8020...${NC}"
+    echo -e "${YELLOW}Stopping web server on port $WEB_PORT...${NC}"
     kill -9 $FRONTEND_PIDS
     echo -e "${GREEN}✓ Frontend stopped${NC}"
 fi

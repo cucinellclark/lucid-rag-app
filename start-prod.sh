@@ -10,11 +10,13 @@ YELLOW='\033[1;33m'
 RED='\033[0;31m'
 NC='\033[0m'
 
-# Default port (override with: PORT=9000 ./start-prod.sh)
-PORT="${PORT:-8020}"
-
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
+
+# Serves the built site and the API on one port: WEB_PORT (see scripts/ports.sh).
+# PORT=9000 ./start-prod.sh still overrides it for a one-off run.
+source scripts/ports.sh
+PORT="${PORT:-$WEB_PORT}"
 
 mkdir -p logs
 
@@ -40,4 +42,4 @@ echo ""
 
 # ── Step 2: Start uvicorn ─────────────────────────────────────────────
 echo -e "${BLUE}[2/2] Starting uvicorn on port ${PORT}...${NC}"
-uvicorn lucid_rag.app.main:app --port "$PORT" --host 0.0.0.0 2>&1 | tee logs/backend.log
+uv run uvicorn lucid_rag.app.main:app --port "$PORT" --host 0.0.0.0 2>&1 | tee logs/backend.log

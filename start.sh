@@ -21,6 +21,9 @@ echo ""
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
 
+# Ports for this checkout (WEB_PORT, API_PORT): see scripts/ports.sh
+source scripts/ports.sh
+
 # Create logs directory if it doesn't exist
 mkdir -p logs
 
@@ -57,11 +60,11 @@ fi
 # Start FastAPI Backend (with reload for development)
 echo -e "${BLUE}[1/2] Starting FastAPI Backend...${NC}"
 echo -e "${YELLOW}Note: Using --reload mode. For faster startup, use start-prod.sh${NC}"
-uv run uvicorn lucid_rag.app.main:app --reload --port 8040 --host 0.0.0.0 > logs/backend.log 2>&1 &
+uv run uvicorn lucid_rag.app.main:app --reload --port "$API_PORT" --host 0.0.0.0 > logs/backend.log 2>&1 &
 BACKEND_PID=$!
 echo -e "${GREEN}✓ FastAPI backend started (PID: $BACKEND_PID)${NC}"
-echo -e "  ${YELLOW}→${NC} Backend running at: http://localhost:8040"
-echo -e "  ${YELLOW}→${NC} API docs at: http://localhost:8040/docs"
+echo -e "  ${YELLOW}→${NC} Backend running at: http://localhost:${API_PORT}"
+echo -e "  ${YELLOW}→${NC} API docs at: http://localhost:${API_PORT}/docs"
 echo -e "  ${YELLOW}→${NC} Logs: logs/backend.log"
 echo ""
 
@@ -83,7 +86,7 @@ npm run dev > ../logs/frontend.log 2>&1 &
 FRONTEND_PID=$!
 cd ..
 echo -e "${GREEN}✓ React frontend started (PID: $FRONTEND_PID)${NC}"
-echo -e "  ${YELLOW}→${NC} Frontend running at: http://localhost:8020"
+echo -e "  ${YELLOW}→${NC} Frontend running at: http://localhost:${WEB_PORT}"
 echo -e "  ${YELLOW}→${NC} Logs: logs/frontend.log"
 echo ""
 
@@ -103,14 +106,14 @@ echo -e "${GREEN}║          🚀 All Services Started! 🚀          ║${NC}"
 echo -e "${GREEN}╚════════════════════════════════════════════════╝${NC}"
 echo ""
 echo -e "${BLUE}Access the application:${NC}"
-echo -e "  ${GREEN}→${NC} Main App:  ${YELLOW}http://localhost:8020${NC}"
-echo -e "  ${GREEN}→${NC} API:       ${YELLOW}http://localhost:8040${NC}"
-echo -e "  ${GREEN}→${NC} API Docs:  ${YELLOW}http://localhost:8040/docs${NC}"
+echo -e "  ${GREEN}→${NC} Main App:  ${YELLOW}http://localhost:${WEB_PORT}${NC}"
+echo -e "  ${GREEN}→${NC} API:       ${YELLOW}http://localhost:${API_PORT}${NC}"
+echo -e "  ${GREEN}→${NC} API Docs:  ${YELLOW}http://localhost:${API_PORT}/docs${NC}"
 echo ""
 echo -e "${BLUE}Pages:${NC}"
-echo -e "  ${GREEN}→${NC} Landing:   ${YELLOW}http://localhost:8020/${NC}"
-echo -e "  ${GREEN}→${NC} Documents: ${YELLOW}http://localhost:8020/library${NC}"
-echo -e "  ${GREEN}→${NC} Chat:      ${YELLOW}http://localhost:8020/chat${NC}"
+echo -e "  ${GREEN}→${NC} Landing:   ${YELLOW}http://localhost:${WEB_PORT}/${NC}"
+echo -e "  ${GREEN}→${NC} Documents: ${YELLOW}http://localhost:${WEB_PORT}/library${NC}"
+echo -e "  ${GREEN}→${NC} Chat:      ${YELLOW}http://localhost:${WEB_PORT}/chat${NC}"
 echo ""
 echo -e "${YELLOW}Press Ctrl+C to stop all services${NC}"
 echo ""
