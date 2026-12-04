@@ -228,7 +228,9 @@ export default function ChatPage() {
 
   const send = (text: string) => {
     const t = text.trim()
-    if (t) void sendMessage({ text: t }, requestOptions)
+    if (!t) return
+    pinned.current = true // a new question: follow its answer
+    void sendMessage({ text: t }, requestOptions)
   }
 
   // "Ask about this" on hypothesis pages and the home prompt link here with ?q=.
@@ -250,18 +252,40 @@ export default function ChatPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
 
-  // Follow the conversation as it grows.
-  const endRef = useRef<HTMLDivElement>(null)
-  const last = messages.at(-1)
+  // Follow the conversation as it grows: keep the page scrolled to the bottom
+  // while the answer streams in, unless the reader has scrolled up to read.
+  // Scrolling to the page bottom, not to the last message, keeps the newest
+  // lines clear of the sticky input box. Instant scrolls: smooth ones restart
+  // on every streamed chunk and judder.
+  const mainRef = useRef<HTMLElement>(null)
+  const pinned = useRef(true)
+  const toBottom = () => window.scrollTo({ top: document.documentElement.scrollHeight })
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [messages.length, last?.parts.length, status])
+    const onScroll = () => {
+      const el = document.documentElement
+      pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  useEffect(() => {
+    const el = mainRef.current
+    if (!el || !busy) return
+    const observer = new ResizeObserver(() => {
+      if (pinned.current) toBottom()
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [busy])
+  useEffect(() => {
+    if (pinned.current) toBottom()
+  }, [messages.length, status])
 
   const handleSubmit = (m: PromptInputMessage) => send(m.text)
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-3xl flex-col px-4">
-      <main className="flex-1 space-y-6 py-8">
+      <main ref={mainRef} className="flex-1 space-y-6 py-8">
         {messages.length === 0 ? (
           <div className="pt-10 text-center">
             <h1 className="text-2xl font-semibold tracking-tight">Ask the LUCID assistant</h1>
@@ -313,7 +337,6 @@ export default function ChatPage() {
             </button>
           </div>
         )}
-        <div ref={endRef} />
       </main>
 
       <div className="sticky bottom-0 bg-background pt-2 pb-4">
