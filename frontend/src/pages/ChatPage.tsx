@@ -235,20 +235,26 @@ export default function ChatPage() {
 
   // "Ask about this" on hypothesis pages and the home prompt link here with ?q=.
   // Send it once, then drop it from the URL so a reload does not resend it.
+  // The send waits a tick: React's StrictMode (dev) mounts, unmounts and remounts
+  // the page, and useChat stops its request on unmount, which would abort a send
+  // made during the first mount. The cleanup cancels that first, pending send.
   const [searchParams, setSearchParams] = useSearchParams()
   const sentQ = useRef<string | null>(null)
   useEffect(() => {
     const q = searchParams.get('q')
     if (!q || sentQ.current === q) return
-    sentQ.current = q
-    send(q)
-    setSearchParams(
-      (p) => {
-        p.delete('q')
-        return p
-      },
-      { replace: true },
-    )
+    const timer = setTimeout(() => {
+      sentQ.current = q
+      send(q)
+      setSearchParams(
+        (p) => {
+          p.delete('q')
+          return p
+        },
+        { replace: true },
+      )
+    }, 0)
+    return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
 
