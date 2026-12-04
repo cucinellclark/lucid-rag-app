@@ -11,12 +11,16 @@ The server stores no conversations.
 - the leading blank lines Qwen puts before its final text are dropped.
 It also logs one line per turn (tools, model requests, tokens, wall time) and
 never logs message content.
+
+With `chat_model_select` on (dev only), the page may name another model in the
+`X-Chat-Model` header; GET /api/chat/config tells the page whether to offer it.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -24,6 +28,7 @@ from typing import TYPE_CHECKING
 
 import pydantic_ai
 from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import ModelAPIError, UsageLimitExceeded
 from pydantic_ai.models.openai import OpenAIChatModel
@@ -98,6 +103,10 @@ LIMIT_MESSAGE = (
 MODEL_DOWN_MESSAGE = "The chat model could not be reached. Try again in a moment."
 ERROR_MESSAGE = "Something went wrong while answering. Try again."
 
+# A model name the page may send: router ids such as "Qwen3.6-35B-A3B",
+# "ergo" or "openai/gpt-oss-120b".
+MODEL_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}")
+
 
 def build_agent(model: Model) -> Agent[None, str]:
     """The chat agent on `model`. Tests pass a FunctionModel here."""
@@ -116,16 +125,27 @@ def build_agent(model: Model) -> Agent[None, str]:
     )
 
 
-@lru_cache
-def get_agent() -> Agent[None, str]:
+def _agent_on(model_name: str) -> Agent[None, str]:
     s = get_settings()
     model = OpenAIChatModel(
-        s.chat_model,
+        model_name,
         provider=OpenAIProvider(
             base_url=s.chat_base_url, api_key=s.chat_api_key or "not-needed"
         ),
     )
     return build_agent(model)
+
+
+@lru_cache
+def get_agent() -> Agent[None, str]:
+    """The agent on the configured model (`chat_model`)."""
+    return _agent_on(get_settings().chat_model)
+
+
+@lru_cache(maxsize=8)
+def get_agent_for(model_name: str) -> Agent[None, str]:
+    """The agent on a model the page picked (dev only, see `chat_model_select`)."""
+    return _agent_on(model_name)
 
 
 @dataclass
@@ -226,13 +246,34 @@ class _ChatAdapter(VercelAIAdapter[None, str]):
         )
 
 
+@router.get("/chat/config")
+def chat_config() -> dict[str, object]:
+    """What the chat page needs to know: the default model, and whether it may
+    offer another (`chat_model_select`, dev only)."""
+    s = get_settings()
+    return {"model": s.chat_model, "modelSelect": s.chat_model_select}
+
+
 @router.post("/chat")
 async def chat(request: Request) -> Response:
     """Run one chat turn and stream it as a Vercel AI UI message stream."""
     s = get_settings()
+    name = request.headers.get("x-chat-model", "").strip()
+    if not name or name == s.chat_model:
+        agent = get_agent()
+    elif not s.chat_model_select:
+        return JSONResponse(
+            {"detail": "Choosing the chat model is turned off on this server."},
+            status_code=403,
+        )
+    elif not MODEL_NAME_RE.fullmatch(name):
+        return JSONResponse({"detail": "Not a valid model name."}, status_code=400)
+    else:
+        logger.info("chat turn: model=%s (picked on the page)", name)
+        agent = get_agent_for(name)
     return await _ChatAdapter.dispatch_request(
         request,
-        agent=get_agent(),
+        agent=agent,
         usage_limits=UsageLimits(request_limit=s.chat_request_limit),
         sdk_version=7,
     )

@@ -295,3 +295,92 @@ def test_history_with_tool_parts_round_trips(monkeypatch: pytest.MonkeyPatch) ->
     assert [(c.tool_name, c.args_as_dict()) for c in calls] == [
         ("get_hypothesis", {"id": "H1c"})
     ]
+
+
+# -- model selection (dev only) ---------------------------------------------
+
+
+def _model_select_client(
+    monkeypatch: pytest.MonkeyPatch, *, enabled: bool
+) -> tuple[TestClient, list[str]]:
+    """A client whose default agent answers "default" and whose picked-model
+    agent answers "picked"; also returns the model names that were picked."""
+
+    def answering(text: str) -> FunctionModel:
+        async def stream(messages: list[ModelMessage], info: AgentInfo) -> Stream:
+            yield text
+
+        return FunctionModel(stream_function=stream)
+
+    picked: list[str] = []
+    picked_agent = chat.build_agent(answering("picked"))
+
+    def get_agent_for(name: str) -> Any:
+        picked.append(name)
+        return picked_agent
+
+    client = _client(monkeypatch, answering("default"))
+    monkeypatch.setattr(chat, "get_agent_for", get_agent_for)
+    monkeypatch.setattr(get_settings(), "chat_model_select", enabled)
+    return client, picked
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_chat_config_reports_model_select(
+    monkeypatch: pytest.MonkeyPatch, enabled: bool
+) -> None:
+    client, _ = _model_select_client(monkeypatch, enabled=enabled)
+    res = client.get("/api/chat/config")
+    assert res.status_code == 200
+    assert res.json() == {
+        "model": get_settings().chat_model,
+        "modelSelect": enabled,
+    }
+
+
+def test_picked_model_is_used_when_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, picked = _model_select_client(monkeypatch, enabled=True)
+    chunks = _chunks_with(client, _body(("user", "hi")), {"X-Chat-Model": "ergo"})
+    assert _text(chunks) == "picked"
+    assert picked == ["ergo"]
+
+
+def test_default_model_name_uses_default_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, picked = _model_select_client(monkeypatch, enabled=True)
+    headers = {"X-Chat-Model": get_settings().chat_model}
+    chunks = _chunks_with(client, _body(("user", "hi")), headers)
+    assert _text(chunks) == "default"
+    assert picked == []
+
+
+def test_picked_model_refused_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, picked = _model_select_client(monkeypatch, enabled=False)
+    res = client.post(
+        "/api/chat", json=_body(("user", "hi")), headers={"X-Chat-Model": "ergo"}
+    )
+    assert res.status_code == 403
+    assert picked == []
+
+
+@pytest.mark.parametrize("name", ["bad name", "../etc", "-x", "a" * 201])
+def test_invalid_model_name_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    client, picked = _model_select_client(monkeypatch, enabled=True)
+    res = client.post(
+        "/api/chat", json=_body(("user", "hi")), headers={"X-Chat-Model": name}
+    )
+    assert res.status_code == 400
+    assert picked == []
+
+
+def _chunks_with(
+    client: TestClient, body: dict[str, Any], headers: dict[str, str]
+) -> list[dict[str, Any]]:
+    res = client.post("/api/chat", json=body, headers=headers)
+    assert res.status_code == 200, res.text
+    return [
+        json.loads(line[len("data: ") :])
+        for line in res.text.splitlines()
+        if line.startswith("data: ") and line != "data: [DONE]"
+    ]

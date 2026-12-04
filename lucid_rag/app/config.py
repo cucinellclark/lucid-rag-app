@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     chat_max_tokens: int = 6000
     # Model requests allowed per user turn (each tool round trip is one).
     chat_request_limit: int = 8
+    # Dev only: lets the /chat page send another model name per request
+    # (X-Chat-Model header). Leave off in prod.
+    chat_model_select: bool = False
 
     # CORS: allowed frontend origins (comma-separated in env if overridden).
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

@@ -4,9 +4,12 @@
 runs the tools and streams back reasoning, tool calls, tool results and text
 (the Vercel AI UI message stream). The server stores nothing; the history lives
 in this page until it is reloaded. Tool results carry a `view` reference that
-components/chat/views.tsx draws from the existing REST routes. */
+components/chat/views.tsx draws from the existing REST routes.
 
-import { useEffect, useRef } from 'react'
+Dev only: when the server has CHAT_MODEL_SELECT on (GET /api/chat/config), a
+model-name box above the input sends another model in the X-Chat-Model header. */
+
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from 'ai'
@@ -36,6 +39,25 @@ const SUGGESTIONS = [
 
 // One transport for the page's lifetime.
 const transport = new DefaultChatTransport({ api: '/api/chat' })
+
+// The model name typed in the dev-only box, kept across reloads.
+const MODEL_KEY = 'lucid.chatModel'
+
+interface ChatConfig {
+  model: string
+  modelSelect: boolean
+}
+
+function useChatConfig(): ChatConfig | null {
+  const [config, setConfig] = useState<ChatConfig | null>(null)
+  useEffect(() => {
+    fetch('/api/chat/config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: ChatConfig | null) => setConfig(json))
+      .catch(() => setConfig(null))
+  }, [])
+  return config
+}
 
 type Part = UIMessage['parts'][number]
 type ToolPart = Extract<Part, { toolCallId: string }>
@@ -193,9 +215,20 @@ export default function ChatPage() {
   const { messages, sendMessage, status, error, regenerate, stop, clearError } = useChat({ transport })
   const busy = status === 'submitted' || status === 'streaming'
 
+  // Dev only: another model for the next requests. Empty means the server's default.
+  const chatConfig = useChatConfig()
+  const [modelName, setModelName] = useState(() => localStorage.getItem(MODEL_KEY) ?? '')
+  const changeModel = (name: string) => {
+    setModelName(name)
+    if (name.trim()) localStorage.setItem(MODEL_KEY, name.trim())
+    else localStorage.removeItem(MODEL_KEY)
+  }
+  const picked = chatConfig?.modelSelect ? modelName.trim() : ''
+  const requestOptions = picked ? { headers: { 'X-Chat-Model': picked } } : undefined
+
   const send = (text: string) => {
     const t = text.trim()
-    if (t) void sendMessage({ text: t })
+    if (t) void sendMessage({ text: t }, requestOptions)
   }
 
   // "Ask about this" on hypothesis pages and the home prompt link here with ?q=.
@@ -272,7 +305,7 @@ export default function ChatPage() {
               type="button"
               onClick={() => {
                 clearError()
-                void regenerate()
+                void regenerate(requestOptions)
               }}
               className="flex items-center gap-1 rounded border border-destructive/40 px-2 py-0.5 text-xs hover:bg-destructive/10"
             >
@@ -284,6 +317,24 @@ export default function ChatPage() {
       </main>
 
       <div className="sticky bottom-0 bg-background pt-2 pb-4">
+        {chatConfig?.modelSelect && (
+          <label className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+            <span className="rounded border border-amber-500/40 px-1.5 py-0.5 text-amber-700 dark:text-amber-400">dev</span>
+            Model
+            <input
+              value={modelName}
+              onChange={(e) => changeModel(e.target.value)}
+              placeholder={chatConfig.model}
+              spellCheck={false}
+              className="w-72 rounded border bg-background px-2 py-1 font-mono text-xs text-foreground placeholder:text-muted-foreground/70"
+            />
+            {picked && picked !== chatConfig.model && (
+              <button type="button" onClick={() => changeModel('')} className="hover:text-foreground hover:underline">
+                Use default
+              </button>
+            )}
+          </label>
+        )}
         <PromptInput onSubmit={handleSubmit}>
           <PromptInputBody>
             <PromptInputTextarea placeholder="Ask about the hypotheses or the data…" />
