@@ -25,13 +25,16 @@ import re
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pydantic_ai
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from pydantic_ai import Agent
+from pydantic_ai.capabilities import ProcessHistory
 from pydantic_ai.exceptions import ModelAPIError, UsageLimitExceeded
+from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
@@ -110,6 +113,40 @@ ERROR_MESSAGE = "Something went wrong while answering. Try again."
 MODEL_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}")
 
 
+def _without_view(content: Any) -> Any:
+    """A tool result minus its `view`, the part only the browser draws from."""
+    if isinstance(content, BaseModel):
+        content = content.model_dump(mode="json")
+    if isinstance(content, dict) and "view" in content:
+        return {k: v for k, v in content.items() if k != "view"}
+    return content
+
+
+def strip_views(messages: list[ModelMessage]) -> list[ModelMessage]:
+    """Drop tool results' `view` before each model request.
+
+    Views exist for the page: references to re-fetch charts, and, for
+    search_literature, every RAGStack chunk in full. The model has what it needs
+    in the rest of the result (the 600-character passages), so sending views
+    only fills the context. The browser keeps them: it already got each tool
+    result in the stream, and the conversation it sends back still has them.
+    """
+    out: list[ModelMessage] = []
+    for m in messages:
+        if isinstance(m, ModelRequest) and any(
+            isinstance(p, ToolReturnPart) for p in m.parts
+        ):
+            parts = [
+                dataclasses.replace(p, content=_without_view(p.content))
+                if isinstance(p, ToolReturnPart)
+                else p
+                for p in m.parts
+            ]
+            m = dataclasses.replace(m, parts=parts)
+        out.append(m)
+    return out
+
+
 def build_agent(model: Model) -> Agent[None, str]:
     """The chat agent on `model`. Tests pass a FunctionModel here."""
     s = get_settings()
@@ -124,6 +161,7 @@ def build_agent(model: Model) -> Agent[None, str]:
         # Qwen sometimes needs a second try at a tool's arguments.
         retries=2,
         name="lucid-chat",
+        capabilities=[ProcessHistory(strip_views)],
     )
 
 

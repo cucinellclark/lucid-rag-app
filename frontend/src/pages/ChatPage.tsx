@@ -15,7 +15,7 @@ import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from 'ai'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { AlertCircle, Brain, Check, ChevronRight, RotateCcw, Search, X } from 'lucide-react'
+import { AlertCircle, Brain, Check, ChevronRight, RotateCcw, Search, SquarePen, X } from 'lucide-react'
 
 import {
   PromptInput,
@@ -43,6 +43,29 @@ const transport = new DefaultChatTransport({ api: '/api/chat' })
 
 // The model name typed in the dev-only box, kept across reloads.
 const MODEL_KEY = 'lucid.chatModel'
+
+// The conversation, kept for this browser tab so that following a chart's
+// "Open in …" link and coming back does not lose it. Session storage: it ends
+// with the tab, and nothing is stored on the server.
+const HISTORY_KEY = 'lucid.chatHistory'
+
+function loadHistory(): UIMessage[] {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(HISTORY_KEY) ?? '[]') as unknown
+    return Array.isArray(saved) ? (saved as UIMessage[]) : []
+  } catch {
+    return []
+  }
+}
+
+function saveHistory(messages: UIMessage[]) {
+  try {
+    if (messages.length) sessionStorage.setItem(HISTORY_KEY, JSON.stringify(messages))
+    else sessionStorage.removeItem(HISTORY_KEY)
+  } catch {
+    // Storage full or blocked: the conversation still works, it just won't survive navigation.
+  }
+}
 
 interface ChatConfig {
   model: string
@@ -248,8 +271,24 @@ export default function ChatPage() {
 
 function ChatConversation() {
   const location = useLocation()
-  const { messages, sendMessage, status, error, regenerate, stop, clearError } = useChat({ transport })
+  const [initialMessages] = useState(loadHistory)
+  const { messages, setMessages, sendMessage, status, error, regenerate, stop, clearError } = useChat({
+    transport,
+    messages: initialMessages,
+  })
   const busy = status === 'submitted' || status === 'streaming'
+
+  // Save once a turn settles, not on every streamed chunk.
+  useEffect(() => {
+    if (!busy) saveHistory(messages)
+  }, [messages, busy])
+
+  const newChat = () => {
+    stop()
+    clearError()
+    setMessages([])
+    saveHistory([])
+  }
 
   // Dev only: another model for the next requests. Empty means the server's default.
   const chatConfig = useChatConfig()
@@ -359,13 +398,24 @@ function ChatConversation() {
             </div>
           </div>
         ) : (
-          messages.map((m, i) =>
+          <>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={newChat}
+              className="flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <SquarePen className="h-3.5 w-3.5" /> New chat
+            </button>
+          </div>
+          {messages.map((m, i) =>
             m.role === 'user' ? (
               <UserMessage key={m.id} message={m} />
             ) : (
               <AssistantMessage key={m.id} message={m} streaming={busy && i === messages.length - 1} />
             ),
-          )
+          )}
+          </>
         )}
 
         {status === 'submitted' && (

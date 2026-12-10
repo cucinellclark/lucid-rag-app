@@ -17,6 +17,7 @@ import FilesHomePage from '@/pages/files/FilesHomePage'
 import ExperimentPage from '@/pages/files/ExperimentPage'
 import PlatePage from '@/pages/files/PlatePage'
 import LoginPage from '@/pages/LoginPage'
+import NotFoundPage from '@/pages/NotFoundPage'
 import SiteLayout from '@/components/SiteLayout'
 import { useAuth } from '@/hooks/useAuth'
 
@@ -71,6 +72,7 @@ export default function App() {
         <Route path="/files/e/:id" element={<ExperimentPage />} />
         <Route path="/files/p/*" element={<PlatePage />} />
         <Route path="/files/*" element={<FilesLegacyRedirect />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   )

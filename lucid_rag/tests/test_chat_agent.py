@@ -384,3 +384,46 @@ def _chunks_with(
         for line in res.text.splitlines()
         if line.startswith("data: ") and line != "data: [DONE]"
     ]
+
+
+def test_model_never_sees_tool_views(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Views (full literature chunks, chart refs) go to the page, not the model."""
+    seen: list[list[ModelMessage]] = []
+
+    async def search(query: str) -> chat_tools.LiteratureResult:
+        return chat_tools.LiteratureResult(
+            query=query,
+            passages=[chat_tools.Passage(n=1, citation="Doe 2020", text="short")],
+            view=chat_tools.SourcesView(sources=[{"n": 1, "content": "FULL CHUNK"}]),
+        )
+
+    async def stream(messages: list[ModelMessage], info: AgentInfo) -> Stream:
+        seen.append(messages)
+        if len(seen) == 1:
+            yield {
+                0: DeltaToolCall(
+                    name="search", json_args='{"query": "p53"}', tool_call_id="c1"
+                )
+            }
+        else:
+            yield "done"
+
+    agent = chat.build_agent(FunctionModel(stream_function=stream))
+    agent.tool_plain(name="search")(search)
+    monkeypatch.setattr(chat, "get_agent", lambda: agent)
+    app = FastAPI()
+    app.include_router(chat.router)
+    chunks = _chunks(TestClient(app), _body(("user", "find p53")))
+
+    returns = [
+        p
+        for m in seen[-1]
+        if isinstance(m, ModelRequest)
+        for p in m.parts
+        if isinstance(p, ToolReturnPart)
+    ]
+    assert len(returns) == 1
+    assert "FULL CHUNK" not in json.dumps(returns[0].model_response_object())
+    assert "short" in json.dumps(returns[0].model_response_object())
+    # The page still gets the view in the stream.
+    assert "FULL CHUNK" in json.dumps(chunks)

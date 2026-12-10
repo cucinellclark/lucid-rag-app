@@ -129,6 +129,9 @@ export default function GeneExplorerPage() {
   const [error, setError] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const pathwayRequest = useRef(0)
+  // Same guard for genes: only the latest lookup may set the page and the URL,
+  // so a slow earlier gene cannot overwrite a newer one.
+  const geneRequest = useRef(0)
 
   // The URL holds the current search (?gene=, or ?pathway=&library=) so it can
   // be linked to, for example from chat. lastUrlSearch is the search last read
@@ -151,6 +154,7 @@ export default function GeneExplorerPage() {
     const g = (gene ?? geneInput).trim()
     if (!g) return
 
+    const request = ++geneRequest.current
     setLoading(true)
     setError(null)
     setGeneResult(null)
@@ -162,19 +166,21 @@ export default function GeneExplorerPage() {
         fetchGeneAllStudies(g),
         fetchScrnaGene(g).catch(() => null),
       ])
+      if (request !== geneRequest.current) return
       setGeneResult(data)
       setScrnaResult(scrna)
       setGeneInput(data.gene)
       setExpanded({})
       writeUrl({ gene: data.gene })
     } catch (err: unknown) {
+      if (request !== geneRequest.current) return
       if (err instanceof Error) {
         setError(err.message)
       } else {
         setError('An error occurred')
       }
     } finally {
-      setLoading(false)
+      if (request === geneRequest.current) setLoading(false)
     }
   }, [geneInput, writeUrl])
 

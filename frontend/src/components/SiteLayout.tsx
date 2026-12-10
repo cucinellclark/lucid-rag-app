@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 import {
@@ -22,6 +23,26 @@ const NAV = [
   { label: 'Experiments', to: '/experiments' },
 ]
 
+/** Browser-tab titles by path prefix, most specific first. */
+const TITLES: [prefix: string, title: string][] = [
+  ['/chat', 'Chat'],
+  ['/hypotheses', 'Hypotheses'],
+  ['/experiments', 'Experiments'],
+  ['/expression', 'Gene Explorer'],
+  ['/single-cell', 'Single Cell'],
+  ['/mutations', 'DNA Mutations'],
+  ['/cellpainting/53bp1', '53BP1 Classification'],
+  ['/cellpainting', 'Cell Painting'],
+  ['/files', 'Files'],
+  ['/library', 'Library'],
+]
+
+function pageTitle(pathname: string): string {
+  if (pathname === '/') return 'LDKB · LUCID Knowledge Base'
+  const hit = TITLES.find(([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`))
+  return hit ? `${hit[1]} · LDKB` : 'Page not found · LDKB'
+}
+
 const linkClass = (active: boolean) =>
   cn(
     'rounded-md px-3 py-1.5 text-sm transition-colors',
@@ -32,6 +53,10 @@ export default function SiteLayout() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const dataActive = DATA_TOOLS.some((t) => pathname.startsWith(t.to))
+
+  useEffect(() => {
+    document.title = pageTitle(pathname)
+  }, [pathname])
 
   return (
     <div className="min-h-screen bg-background">
