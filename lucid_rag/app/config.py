@@ -28,13 +28,13 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_model: str = "gpt-4o-mini"
 
-    # Upstream RAGStack + LLM gateway (proxied by this app; browser never talks to them).
+    # RAGStack, called server-side by the chat's search_literature tool. The
+    # browser never reaches it: this app no longer proxies /v1.
     ragstack_base_url: str = ""
     ragstack_api_key: str = ""
-    llm_gateway_url: str = ""
 
     # Chat agent (/api/chat): an OpenAI-compatible vLLM server. Separate from
-    # llm_* (highlighting) and llm_gateway_url (the /llm-api proxy).
+    # llm_* (highlighting).
     chat_base_url: str = "http://mango.cels.anl.gov:8004/v1"
     chat_model: str = "Qwen3.6-35B-A3B"
     chat_api_key: str = ""  # vLLM needs none
@@ -44,6 +44,28 @@ class Settings(BaseSettings):
     # Dev only: lets the /chat page send another model name per request
     # (X-Chat-Model header). Leave off in prod.
     chat_model_select: bool = False
+    # Cost caps for one chat turn. Tool calls count every call, including
+    # several the model makes in one response; input tokens sum over the turn.
+    chat_tool_calls_limit: int = 16
+    chat_input_tokens_limit: int = 400_000
+    # Caps on what the browser may send: the whole conversation is resent
+    # every turn, so these bound how big a turn can start.
+    chat_max_body_bytes: int = 2_000_000
+    chat_max_messages: int = 60
+    # Chat turns allowed per client (by IP) and for the whole site, per
+    # chat_rate_window_seconds. 0 turns a limit off.
+    chat_rate_per_client: int = 30
+    chat_rate_global: int = 300
+    chat_rate_window_seconds: int = 600
+
+    # Shared-password login checked on the server (see lucid_rag/app/auth.py).
+    # auth_mode: off | writes | all.
+    auth_mode: str = "off"
+    # scrypt hash from `python scripts/hash_password.py`. Never the password.
+    site_password_hash: str = ""
+    # Long random string that signs the session cookie.
+    session_secret: str = ""
+    session_ttl_hours: float = 24
 
     # CORS: allowed frontend origins (comma-separated in env if overridden).
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

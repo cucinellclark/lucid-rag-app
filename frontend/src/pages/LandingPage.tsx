@@ -29,7 +29,7 @@ export default function LandingPage() {
         className="mx-auto max-w-2xl"
         onSubmit={(e) => {
           e.preventDefault()
-          if (q.trim()) navigate(`/chat?q=${encodeURIComponent(q.trim())}`)
+          if (q.trim()) navigate(`/chat?q=${encodeURIComponent(q.trim())}`, { state: { autoSend: true } })
         }}
       >
         <h1 className="mb-3 text-center text-2xl font-semibold tracking-tight">LUCID Knowledge Base</h1>

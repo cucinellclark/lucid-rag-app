@@ -125,7 +125,7 @@ export default function HypothesisDetailPage() {
               </p>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
-              <Link to={askLink(node)} className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:bg-primary/90">
+              <Link to={askLink(node)} state={{ autoSend: true }} className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:bg-primary/90">
                 <MessageSquare className="h-4 w-4" /> Ask about this
               </Link>
               <a href={`/graph#${encodeURIComponent(id)}`} className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-muted">

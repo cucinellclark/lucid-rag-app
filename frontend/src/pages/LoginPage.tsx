@@ -3,20 +3,25 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Lock } from 'lucide-react'
+import type { LoginResult } from '@/hooks/useAuth'
 
 interface LoginPageProps {
-  onLogin: (password: string) => Promise<boolean>
+  onLogin: (password: string) => Promise<LoginResult>
 }
 
 export default function LoginPage({ onLogin }: LoginPageProps) {
   const [password, setPassword] = useState('')
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    const success = await onLogin(password)
-    if (!success) {
-      setError(true)
+    if (busy) return
+    setBusy(true)
+    const result = await onLogin(password)
+    setBusy(false)
+    if (!result.ok) {
+      setError(result.message)
       setPassword('')
     }
   }
@@ -48,17 +53,13 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value)
-                    setError(false)
+                    setError(null)
                   }}
                   autoFocus
                 />
-                {error && (
-                  <p className="text-sm text-destructive">
-                    Incorrect password. Please try again.
-                  </p>
-                )}
+                {error && <p className="text-sm text-destructive">{error}</p>}
               </div>
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" disabled={busy}>
                 Sign In
               </Button>
             </form>

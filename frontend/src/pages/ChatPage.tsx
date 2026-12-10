@@ -10,7 +10,7 @@ Dev only: when the server has CHAT_MODEL_SELECT on (GET /api/chat/config), a
 model-name box above the input sends another model in the X-Chat-Model header. */
 
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from 'ai'
 import ReactMarkdown, { type Components } from 'react-markdown'
@@ -21,6 +21,7 @@ import {
   PromptInput,
   PromptInputBody,
   PromptInputFooter,
+  PromptInputProvider,
   PromptInputSubmit,
   PromptInputTextarea,
   type PromptInputMessage,
@@ -211,7 +212,42 @@ function UserMessage({ message }: { message: UIMessage }) {
 // Page
 // ---------------------------------------------------------------------------
 
+/** Set as router state by in-app links that should ask their question at once
+ * ("Ask about this", the home prompt). A bare /chat?q= link from elsewhere only
+ * fills in the box: a link must not spend a model turn by being opened. */
+export interface ChatLinkState {
+  autoSend?: boolean
+}
+
+function autoSendRequested(state: unknown): boolean {
+  return !!state && typeof state === 'object' && (state as ChatLinkState).autoSend === true
+}
+
+/** The server answers refusals (rate limit, too long, log in) as JSON
+ * {detail}; the transport passes the body through as the error message. */
+function errorText(error: Error): string {
+  try {
+    const parsed = JSON.parse(error.message) as { detail?: unknown }
+    if (typeof parsed.detail === 'string') return parsed.detail
+  } catch {
+    // not JSON: use the message as it is
+  }
+  return error.message || 'Something went wrong.'
+}
+
 export default function ChatPage() {
+  const [searchParams] = useSearchParams()
+  const location = useLocation()
+  const draft = autoSendRequested(location.state) ? '' : (searchParams.get('q') ?? '')
+  return (
+    <PromptInputProvider initialInput={draft}>
+      <ChatConversation />
+    </PromptInputProvider>
+  )
+}
+
+function ChatConversation() {
+  const location = useLocation()
   const { messages, sendMessage, status, error, regenerate, stop, clearError } = useChat({ transport })
   const busy = status === 'submitted' || status === 'streaming'
 
@@ -228,13 +264,16 @@ export default function ChatPage() {
 
   const send = (text: string) => {
     const t = text.trim()
-    if (!t) return
+    // One turn at a time: Enter while an answer streams must not start another.
+    if (!t || busy) return
     pinned.current = true // a new question: follow its answer
     void sendMessage({ text: t }, requestOptions)
   }
 
-  // "Ask about this" on hypothesis pages and the home prompt link here with ?q=.
-  // Send it once, then drop it from the URL so a reload does not resend it.
+  // "Ask about this" on hypothesis pages and the home prompt link here with ?q=
+  // and router state {autoSend: true}. Send it once, then drop it from the URL
+  // so a reload does not resend it. Without that state (a link from outside the
+  // site), ChatPage has put q in the box for the reader to send or not.
   // The send waits a tick: React's StrictMode (dev) mounts, unmounts and remounts
   // the page, and useChat stops its request on unmount, which would abort a send
   // made during the first mount. The cleanup cancels that first, pending send.
@@ -243,9 +282,10 @@ export default function ChatPage() {
   useEffect(() => {
     const q = searchParams.get('q')
     if (!q || sentQ.current === q) return
+    const autoSend = autoSendRequested(location.state)
     const timer = setTimeout(() => {
       sentQ.current = q
-      send(q)
+      if (autoSend) send(q)
       setSearchParams(
         (p) => {
           p.delete('q')
@@ -330,7 +370,7 @@ export default function ChatPage() {
         {error && (
           <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <div className="flex-1">{error.message || 'Something went wrong.'}</div>
+            <div className="flex-1">{errorText(error)}</div>
             <button
               type="button"
               onClick={() => {

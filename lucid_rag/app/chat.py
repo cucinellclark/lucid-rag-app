@@ -19,6 +19,7 @@ With `chat_model_select` on (dev only), the page may name another model in the
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
 import re
 import time
@@ -45,6 +46,7 @@ from pydantic_ai.usage import UsageLimits
 
 from lucid_rag.app import chat_tools
 from lucid_rag.app.config import get_settings
+from lucid_rag.app.ratelimit import SlidingWindow, client_key
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -254,10 +256,71 @@ def chat_config() -> dict[str, object]:
     return {"model": s.chat_model, "modelSelect": s.chat_model_select}
 
 
+_client_limiter: SlidingWindow | None = None
+_global_limiter: SlidingWindow | None = None
+
+
+def _limiters() -> tuple[SlidingWindow, SlidingWindow]:
+    """Build the rate limiters from settings on first use (tests reset them)."""
+    global _client_limiter, _global_limiter
+    if _client_limiter is None or _global_limiter is None:
+        s = get_settings()
+        w = s.chat_rate_window_seconds
+        _client_limiter = SlidingWindow(s.chat_rate_per_client, w)
+        _global_limiter = SlidingWindow(s.chat_rate_global, w)
+    return _client_limiter, _global_limiter
+
+
+def reset_rate_limits() -> None:
+    global _client_limiter, _global_limiter
+    _client_limiter = _global_limiter = None
+
+
+def _too_busy(wait: float, who: str) -> JSONResponse:
+    return JSONResponse(
+        {"detail": f"Too many chat questions {who}. Try again in a few minutes."},
+        status_code=429,
+        headers={"Retry-After": str(int(wait) + 1)},
+    )
+
+
+def _too_long(hint: str = "") -> JSONResponse:
+    return JSONResponse(
+        {"detail": f"This conversation is too long.{hint}"}, status_code=413
+    )
+
+
+async def _check_body(request: Request) -> JSONResponse | None:
+    """Refuse oversized or overlong conversations before any model call.
+
+    Starlette caches the body, so the adapter reads the same bytes again."""
+    s = get_settings()
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > s.chat_max_body_bytes:
+        return _too_long()
+    body = await request.body()
+    if len(body) > s.chat_max_body_bytes:
+        return _too_long()
+    try:
+        messages = json.loads(body).get("messages")
+    except (ValueError, AttributeError):
+        return None  # let the adapter report the malformed request
+    if isinstance(messages, list) and len(messages) > s.chat_max_messages:
+        return _too_long(" Start a new chat.")
+    return None
+
+
 @router.post("/chat")
 async def chat(request: Request) -> Response:
     """Run one chat turn and stream it as a Vercel AI UI message stream."""
     s = get_settings()
+    if (refused := await _check_body(request)) is not None:
+        return refused
+    per_client, site_wide = _limiters()
+    if (wait := per_client.hit(client_key(request))) is not None:
+        return _too_busy(wait, "from you")
+    if (wait := site_wide.hit("all")) is not None:
+        return _too_busy(wait, "on the site right now")
     name = request.headers.get("x-chat-model", "").strip()
     if not name or name == s.chat_model:
         agent = get_agent()
@@ -274,6 +337,10 @@ async def chat(request: Request) -> Response:
     return await _ChatAdapter.dispatch_request(
         request,
         agent=agent,
-        usage_limits=UsageLimits(request_limit=s.chat_request_limit),
+        usage_limits=UsageLimits(
+            request_limit=s.chat_request_limit,
+            tool_calls_limit=s.chat_tool_calls_limit,
+            input_tokens_limit=s.chat_input_tokens_limit,
+        ),
         sdk_version=7,
     )

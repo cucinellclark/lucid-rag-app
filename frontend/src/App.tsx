@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import LandingPage from '@/pages/LandingPage'
 import DocumentsPage from '@/pages/DocumentsPage'
@@ -32,16 +33,21 @@ function FilesLegacyRedirect() {
 }
 
 export default function App() {
-  const { isAuthenticated, authEnabled, login } = useAuth()
+  const { isAuthenticated, mode, login } = useAuth()
 
-  // Wait for config to load before rendering
-  if (authEnabled === null) {
+  // Wait for the server to say what the login protects.
+  if (mode === null) {
     return null
   }
 
-  if (authEnabled && !isAuthenticated) {
+  if (mode === 'all' && !isAuthenticated) {
     return <LoginPage onLogin={login} />
   }
+
+  // AUTH_MODE=writes: browsing stays open, but the pages that send changes or
+  // run the chat model ask for the password first. The server enforces it.
+  const needsLogin = (page: ReactNode) =>
+    mode === 'writes' && !isAuthenticated ? <LoginPage onLogin={login} /> : page
 
   return (
     <Routes>
@@ -51,7 +57,7 @@ export default function App() {
         <Route path="/hypotheses/:id" element={<HypothesisDetailPage />} />
         <Route path="/library" element={<DocumentsPage />} />
         <Route path="/rag" element={<RagRedirect />} />
-        <Route path="/chat" element={<ChatPage />} />
+        <Route path="/chat" element={needsLogin(<ChatPage />)} />
         <Route path="/experiments" element={<ExperimentsPage />} />
         <Route path="/experiments/:slug" element={<ExperimentPostPage />} />
         <Route path="/experiments/:slug/:page" element={<ExperimentPostPage />} />
@@ -59,7 +65,7 @@ export default function App() {
         <Route path="/single-cell" element={<SingleCellPage />} />
         <Route path="/mutations" element={<DnaMutationsPage />} />
         <Route path="/cellpainting" element={<CellPaintingPage />} />
-        <Route path="/cellpainting/53bp1" element={<CellPaintingClassifyPage />} />
+        <Route path="/cellpainting/53bp1" element={needsLogin(<CellPaintingClassifyPage />)} />
         <Route path="/files" element={<FilesHomePage />} />
         <Route path="/files/browse/*" element={<FilesPage />} />
         <Route path="/files/e/:id" element={<ExperimentPage />} />

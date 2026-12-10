@@ -38,8 +38,6 @@ export default defineConfig(({ mode }) => {
         '/api': api,
         '/graph': api,
         '/static': api,
-        '/v1': api,
-        '/llm-api': api,
       },
     },
   }

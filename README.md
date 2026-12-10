@@ -13,8 +13,8 @@ A dual-purpose web application providing both a document browser and AI-powered 
 
 ### Architecture
 
-- **Backend** — FastAPI + uvicorn. Proxies literature search to RAGStack (`/v1`) and
-  the LLM gateway (`/llm-api`). Serves static HTML documents.
+- **Backend** — FastAPI + uvicorn. Calls RAGStack and the chat model server-side (the browser
+  never reaches them). Serves static HTML documents. Optional login: see `AUTH_MODE` in `.env.example`.
 - **Frontend** — Vite + React + TypeScript + React Router + Tailwind + shadcn/ui + ai-elements.
 - **Data** — the literature index lives in RAGStack, not in this repo. Static documents
   from `../lucid_documents/`.
@@ -57,7 +57,7 @@ Or press `Ctrl+C` if running `start.sh` in the foreground.
 
    ```bash
    cp .env.example .env
-   # set RAGSTACK_BASE_URL / RAGSTACK_API_KEY / LLM_GATEWAY_URL
+   # set RAGSTACK_BASE_URL / RAGSTACK_API_KEY
    ```
 
 2. **Backend deps.**

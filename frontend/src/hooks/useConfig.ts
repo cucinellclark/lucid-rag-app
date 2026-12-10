@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react'
 
+/** Static front-end settings from /config.json. The login is not here: the
+ * server decides it (AUTH_MODE) and the page asks /api/auth/status. */
 export interface AppConfig {
-  authEnabled: boolean
   ragEnabled: boolean
 }
 
 const defaults: AppConfig = {
-  authEnabled: true,
   ragEnabled: true,
 }
 

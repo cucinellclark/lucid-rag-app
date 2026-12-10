@@ -1,61 +1,68 @@
-import { useState, useCallback } from 'react'
-import { useConfig } from '@/hooks/useConfig'
+import { useState, useEffect, useCallback } from 'react'
 
-const AUTH_KEY = 'lucid_auth'
-const PASSWORD_HASH =
-  '23e6580eace0c3c4a16931fe7b044f1797ffb004e9fa3e9cb735557a635208f9'
-const TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
+/** What the server's login protects (AUTH_MODE): nothing, data changes and
+ * chat, or everything. The server decides and enforces it; this hook only
+ * asks, so the page can show the login form where the API would refuse. */
+export type AuthMode = 'off' | 'writes' | 'all'
 
-interface AuthToken {
-  token: string
-  expiry: number
+interface AuthStatus {
+  mode: AuthMode
+  authenticated: boolean
 }
 
-function isTokenValid(): boolean {
+export type LoginResult = { ok: true } | { ok: false; message: string }
+
+async function readDetail(res: Response, fallback: string): Promise<string> {
   try {
-    const raw = localStorage.getItem(AUTH_KEY)
-    if (!raw) return false
-    const parsed: AuthToken = JSON.parse(raw)
-    return parsed.expiry > Date.now()
+    const body = (await res.json()) as { detail?: unknown }
+    return typeof body.detail === 'string' ? body.detail : fallback
   } catch {
-    return false
+    return fallback
   }
 }
 
-function generateToken(): string {
-  return Math.random().toString(36).substring(2) + Date.now().toString(36)
-}
-
-async function sha256(message: string): Promise<string> {
-  const encoded = new TextEncoder().encode(message)
-  const buffer = await crypto.subtle.digest('SHA-256', encoded)
-  return Array.from(new Uint8Array(buffer))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-}
-
 export function useAuth() {
-  const config = useConfig()
-  const [isAuthenticated, setIsAuthenticated] = useState(isTokenValid)
+  const [status, setStatus] = useState<AuthStatus | null>(null)
 
-  const authEnabled = config?.authEnabled ?? null
-
-  const login = useCallback(async (password: string): Promise<boolean> => {
-    const hash = await sha256(password)
-    if (hash !== PASSWORD_HASH) return false
-    const token: AuthToken = {
-      token: generateToken(),
-      expiry: Date.now() + TTL_MS,
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/auth/status')
+      .then((res) => (res.ok ? (res.json() as Promise<AuthStatus>) : Promise.reject(res)))
+      // If the server cannot say, show the login: the API enforces it anyway.
+      .catch((): AuthStatus => ({ mode: 'all', authenticated: false }))
+      .then((s) => {
+        if (!cancelled) setStatus(s)
+      })
+    return () => {
+      cancelled = true
     }
-    localStorage.setItem(AUTH_KEY, JSON.stringify(token))
-    setIsAuthenticated(true)
-    return true
   }, [])
 
-  const logout = useCallback(() => {
-    localStorage.removeItem(AUTH_KEY)
-    setIsAuthenticated(false)
+  const login = useCallback(async (password: string): Promise<LoginResult> => {
+    let res: Response
+    try {
+      res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      })
+    } catch {
+      return { ok: false, message: 'Could not reach the server. Try again.' }
+    }
+    if (!res.ok) return { ok: false, message: await readDetail(res, 'Could not log in.') }
+    setStatus((await res.json()) as AuthStatus)
+    return { ok: true }
   }, [])
 
-  return { isAuthenticated, authEnabled, login, logout }
+  const logout = useCallback(async () => {
+    const res = await fetch('/api/auth/logout', { method: 'POST' })
+    if (res.ok) setStatus((await res.json()) as AuthStatus)
+  }, [])
+
+  return {
+    mode: status?.mode ?? null,
+    isAuthenticated: status?.authenticated ?? false,
+    login,
+    logout,
+  }
 }

@@ -19,6 +19,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response as StarletteResponse
 
+from lucid_rag.app.auth import AuthMiddleware, check_config
+from lucid_rag.app.auth import router as auth_router
 from lucid_rag.app.cellpainting import close_db as close_cellpainting_db
 from lucid_rag.app.cellpainting import router as cellpainting_router
 from lucid_rag.app.chat import router as chat_router
@@ -29,7 +31,6 @@ from lucid_rag.app.logging_config import setup_logging
 from lucid_rag.app.mutations import router as mutations_router
 from lucid_rag.app.pathway import close_db as close_pathway_db
 from lucid_rag.app.pathway import router as pathway_router
-from lucid_rag.app.proxy import router as proxy_router
 from lucid_rag.app.scrna import close_db as close_scrna_db
 from lucid_rag.app.scrna import router as scrna_router
 
@@ -71,6 +72,10 @@ class PathTraversalMiddleware(BaseHTTPMiddleware):
 
 app.add_middleware(PathTraversalMiddleware)
 
+# Server-side login (AUTH_MODE). Added last, so it runs first.
+app.add_middleware(AuthMiddleware)
+check_config()
+
 
 @app.exception_handler(Exception)
 async def _unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
@@ -107,16 +112,14 @@ async def get_documents() -> dict[str, Any]:
         return {"categories": []}
 
 
-# Hallmark pathway scores. Registered before the proxy so /api/expression/pathway
-# is not forwarded upstream.
+# Login status, login and logout (/api/auth/*).
+app.include_router(auth_router)
+
+# Hallmark pathway scores.
 app.include_router(pathway_router)
 
-# Chat agent (/api/chat). Registered before the proxy, as the other /api routers.
+# Chat agent (/api/chat).
 app.include_router(chat_router)
-
-# Proxy RAGStack (/v1) and LLM gateway (/llm-api) — must be registered before
-# the SPA catch-all so those paths are not swallowed by index.html.
-app.include_router(proxy_router)
 
 # Gene Explorer expression data API.
 app.include_router(expression_router)
