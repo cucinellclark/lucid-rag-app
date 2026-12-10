@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import GeneSearch from '@/components/GeneSearch'
+import AskAboutLink from '@/components/chat/AskAboutLink'
 import ScrnaOverview from '@/components/ScrnaOverview'
 import ScrnaPathwayBrowser from '@/components/ScrnaPathwayBrowser'
 import ScrnaGeneTable from '@/components/ScrnaGeneTable'
@@ -225,10 +226,15 @@ export default function SingleCellPage() {
               </p>
             )}
             <Tabs key={geneResult.gene} defaultValue="chart">
-              <TabsList>
-                <TabsTrigger value="chart">Chart</TabsTrigger>
-                <TabsTrigger value="table">Statistics</TabsTrigger>
-              </TabsList>
+              <div className="flex items-center justify-between gap-3">
+                <TabsList>
+                  <TabsTrigger value="chart">Chart</TabsTrigger>
+                  <TabsTrigger value="table">Statistics</TabsTrigger>
+                </TabsList>
+                <AskAboutLink
+                  question={`In the RPE1 Experiment 4 single-cell data, how does ${geneResult.gene} differ between CDKN1A knockout and wild type across doses and cell-cycle phases, and which hypotheses does that bear on?`}
+                />
+              </div>
               <TabsContent value="chart" className="mt-4">
                 <ScrnaGeneChart gene={geneResult.gene} rows={geneResult.rows} />
               </TabsContent>
@@ -246,10 +252,15 @@ export default function SingleCellPage() {
         {mode === 'pathway' && pathwayMatches && pathwayResult && !loading && (
           <div className="rounded-lg border bg-card px-4 py-4">
             <Tabs key={`${pathwayResult.source}-${pathwayResult.pathway}`} defaultValue="chart">
-              <TabsList>
-                <TabsTrigger value="chart">Chart</TabsTrigger>
-                <TabsTrigger value="table">Statistics</TabsTrigger>
-              </TabsList>
+              <div className="flex items-center justify-between gap-3">
+                <TabsList>
+                  <TabsTrigger value="chart">Chart</TabsTrigger>
+                  <TabsTrigger value="table">Statistics</TabsTrigger>
+                </TabsList>
+                <AskAboutLink
+                  question={`In the RPE1 Experiment 4 single-cell data, how does the ${pathwayResult.pathway} pathway differ between CDKN1A knockout and wild type across doses, and which hypotheses does that bear on?`}
+                />
+              </div>
               <TabsContent value="chart" className="mt-4">
                 {pathwayResult.source === 'abc' ? (
                   <ScrnaAbcChart label={pathwayResult.label} rows={pathwayResult.rows} />

@@ -30,6 +30,7 @@ import { ChatView } from '@/components/chat/views'
 import { viewOf } from '@/components/chat/viewRef'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
+import { useHypothesisGraph, type HypothesisGraph } from '@/lib/hypotheses'
 
 const SUGGESTIONS = [
   'What is the decisive test for H1c?',
@@ -123,11 +124,41 @@ function linkCitations(text: string): string {
   )
 }
 
+// Hypothesis codes as the site writes them: Aim 2, H1c (proposal), P5 (open
+// problem), h8b (mechanistic). Not inside a word, a link or a path, so P53,
+// gamma-H2AX and existing [links](…) are left alone.
+const HYPOTHESIS_CODE = /(?<![\w[/#-])(Aim [1-3]|H[1-3][a-e]|P(?:10|[1-9])|h(?:10|[1-9])[a-d])(?![\w\]-])/g
+
+function nodeIdFor(code: string): string {
+  if (code.startsWith('Aim ')) return `aim${code.slice(4)}`
+  if (code.startsWith('H')) return `${code.toLowerCase()}-p`
+  return code.toLowerCase()
+}
+
+/** Hypothesis codes in an answer -> links to their pages. Only codes the
+ * graph knows, and never inside code or an existing link. */
+function linkHypotheses(text: string, graph: HypothesisGraph | null): string {
+  if (!graph) return text
+  // Odd pieces are code spans, fenced blocks and markdown links: keep them.
+  return text
+    .split(/(```[\s\S]*?```|`[^`\n]*`|\[[^\]\n]*\]\([^)\n]*\))/)
+    .map((piece, i) =>
+      i % 2
+        ? piece
+        : piece.replace(HYPOTHESIS_CODE, (code: string) => {
+            const id = nodeIdFor(code)
+            return graph.byId.has(id) ? `[${code}](/hypotheses/${id})` : code
+          }),
+    )
+    .join('')
+}
+
 function Markdown({ text }: { text: string }) {
+  const { graph } = useHypothesisGraph()
   return (
     <div className="prose prose-sm prose-neutral dark:prose-invert max-w-none">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-        {linkCitations(text)}
+        {linkCitations(linkHypotheses(text, graph))}
       </ReactMarkdown>
     </div>
   )
@@ -359,15 +390,23 @@ function ChatConversation() {
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
+  // A conversation restored on arrival (back from "Open in …") grows for a
+  // moment as its charts load: follow it to the bottom for that moment too.
+  const [settling, setSettling] = useState(() => initialMessages.length > 0)
+  useEffect(() => {
+    if (!settling) return
+    const timer = setTimeout(() => setSettling(false), 3000)
+    return () => clearTimeout(timer)
+  }, [settling])
   useEffect(() => {
     const el = mainRef.current
-    if (!el || !busy) return
+    if (!el || !(busy || settling)) return
     const observer = new ResizeObserver(() => {
       if (pinned.current) toBottom()
     })
     observer.observe(el)
     return () => observer.disconnect()
-  }, [busy])
+  }, [busy, settling])
   useEffect(() => {
     if (pinned.current) toBottom()
   }, [messages.length, status])

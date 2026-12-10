@@ -1,4 +1,5 @@
 import { Fragment, useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
+import AskAboutLink from '@/components/chat/AskAboutLink'
 import { useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import GeneSearch from '@/components/GeneSearch'
@@ -57,7 +58,7 @@ function StudySection({
   table,
 }: StudySectionProps) {
   return (
-    <div className="rounded-lg border bg-card overflow-hidden">
+    <div id={`study-${datasetId}`} className="scroll-mt-16 rounded-lg border bg-card overflow-hidden">
       <button
         onClick={onToggle}
         className="w-full flex items-start gap-3 px-4 py-3 text-left
@@ -150,7 +151,18 @@ export default function GeneExplorerPage() {
     setExpanded({})
   }
 
-  const doPlotGene = useCallback(async (gene?: string) => {
+  // Open one study and bring it into view: a chat "Open in Gene Explorer" link
+  // names the study (?study=<dataset_id>) the chat was showing.
+  const focusStudy = useCallback((study: string | null) => {
+    setExpanded(study ? { [study]: true } : {})
+    if (study) {
+      requestAnimationFrame(() =>
+        document.getElementById(`study-${study}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      )
+    }
+  }, [])
+
+  const doPlotGene = useCallback(async (gene?: string, study: string | null = null) => {
     const g = (gene ?? geneInput).trim()
     if (!g) return
 
@@ -170,8 +182,9 @@ export default function GeneExplorerPage() {
       setGeneResult(data)
       setScrnaResult(scrna)
       setGeneInput(data.gene)
-      setExpanded({})
-      writeUrl({ gene: data.gene })
+      const focus = study && data.results.some((r) => r.dataset_id === study) ? study : null
+      focusStudy(focus)
+      writeUrl(focus ? { gene: data.gene, study: focus } : { gene: data.gene })
     } catch (err: unknown) {
       if (request !== geneRequest.current) return
       if (err instanceof Error) {
@@ -182,9 +195,9 @@ export default function GeneExplorerPage() {
     } finally {
       if (request === geneRequest.current) setLoading(false)
     }
-  }, [geneInput, writeUrl])
+  }, [geneInput, writeUrl, focusStudy])
 
-  const doPlotPathway = useCallback(async (library: PathwayLibraryId, term: string) => {
+  const doPlotPathway = useCallback(async (library: PathwayLibraryId, term: string, study: string | null = null) => {
     const request = ++pathwayRequest.current
     setLoading(true)
     setError(null)
@@ -194,8 +207,9 @@ export default function GeneExplorerPage() {
       const data = await fetchPathwayAllStudies(library, term)
       if (request !== pathwayRequest.current) return
       setPathwayResult(data)
-      setExpanded({})
-      writeUrl({ pathway: data.term, library })
+      const focus = study && data.results.some((r) => r.dataset_id === study) ? study : null
+      focusStudy(focus)
+      writeUrl(focus ? { pathway: data.term, library, study: focus } : { pathway: data.term, library })
     } catch (err: unknown) {
       if (request !== pathwayRequest.current) return
       if (err instanceof Error) {
@@ -206,7 +220,7 @@ export default function GeneExplorerPage() {
     } finally {
       if (request === pathwayRequest.current) setLoading(false)
     }
-  }, [writeUrl])
+  }, [writeUrl, focusStudy])
 
   // Run the search the URL asks for: on load, and when a link changes it.
   useEffect(() => {
@@ -216,15 +230,16 @@ export default function GeneExplorerPage() {
     const gene = searchParams.get('gene')?.trim()
     const term = searchParams.get('pathway')?.trim()
     const libraryParam = searchParams.get('library')
+    const study = searchParams.get('study')?.trim() || null
     if (gene) {
       setMode('gene')
       setGeneInput(gene)
-      void doPlotGene(gene)
+      void doPlotGene(gene, study)
     } else if (term) {
       const library = PATHWAY_LIBRARIES.find((l) => l.id === libraryParam)?.id ?? 'MSigDB_Hallmark_2020'
       setMode('pathway')
       setPathwayLibrary(library)
-      void doPlotPathway(library, term)
+      void doPlotPathway(library, term, study)
     }
     // doPlotGene changes with the typed input; only the URL should trigger this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -347,6 +362,13 @@ export default function GeneExplorerPage() {
                 {resultLabel} — {resultCount} {resultCount === 1 ? 'study' : 'studies'}
               </h2>
               <div className="flex gap-2">
+                <AskAboutLink
+                  question={
+                    mode === 'gene'
+                      ? `How does ${resultLabel} expression change with dose and time across the LUCID bulk RNA-seq studies, and which hypotheses does that bear on?`
+                      : `How does the ${resultLabel} pathway score change with dose and time across the LUCID studies, and which hypotheses does that bear on?`
+                  }
+                />
                 <button
                   onClick={expandAll}
                   className="rounded-md border border-input bg-background px-3 py-1.5 text-xs

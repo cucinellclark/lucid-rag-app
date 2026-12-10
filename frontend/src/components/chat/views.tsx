@@ -118,7 +118,11 @@ function GeneView({ view }: { view: GeneViewRef }) {
     <Frame
       title={`${view.gene} · bulk RNA-seq`}
       subtitle={results.length > 1 ? `${results.length} studies; pick one to chart` : undefined}
-      open={{ to: hrefWith('/expression', { gene: view.gene }), label: 'Gene Explorer' }}
+      // Open the explorer on the study shown here, not just the gene.
+      open={{
+        to: hrefWith('/expression', current ? { gene: view.gene, study: current.dataset_id } : { gene: view.gene }),
+        label: 'Gene Explorer',
+      }}
     >
       {error && <p className="text-xs text-destructive">{error}</p>}
       {!error && !data && <Spinner />}
@@ -154,7 +158,15 @@ function PathwayView({ view }: { view: PathwayViewRef }) {
     <Frame
       title={`${view.term} · ${LIBRARY_LABELS[view.library] ?? view.library}`}
       subtitle={results.length > 1 ? `Pathway NES; ${results.length} studies, pick one to chart` : 'Pathway NES'}
-      open={{ to: hrefWith('/expression', { pathway: view.term, library: view.library }), label: 'Gene Explorer' }}
+      open={{
+        to: hrefWith(
+          '/expression',
+          current
+            ? { pathway: view.term, library: view.library, study: current.dataset_id }
+            : { pathway: view.term, library: view.library },
+        ),
+        label: 'Gene Explorer',
+      }}
     >
       {error && <p className="text-xs text-destructive">{error}</p>}
       {!error && !data && <Spinner />}

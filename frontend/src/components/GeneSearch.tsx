@@ -60,6 +60,15 @@ export default function GeneSearch({
     }, 200)
   }, [search])
 
+  // Cancel a pending lookup too: one that lands after a submit would reopen
+  // the list over the results.
+  const closeSuggestions = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    abortRef.current?.abort()
+    setShowDropdown(false)
+    setSuggestions([])
+  }
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = normalize(e.target.value)
     onChange(val)
@@ -69,13 +78,13 @@ export default function GeneSearch({
   const selectGene = (gene: string) => {
     onChange(gene)
     onSelect(gene)
-    setShowDropdown(false)
-    setSuggestions([])
+    closeSuggestions()
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!showDropdown) {
       if (e.key === 'Enter' && value) {
+        closeSuggestions()
         onSubmit()
       }
       return
@@ -92,7 +101,7 @@ export default function GeneSearch({
       if (highlightIndex >= 0 && highlightIndex < suggestions.length) {
         selectGene(suggestions[highlightIndex])
       } else if (value) {
-        setShowDropdown(false)
+        closeSuggestions()
         onSubmit()
       }
     } else if (e.key === 'Escape') {

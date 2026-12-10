@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import MutationChart from '@/components/MutationChart'
+import AskAboutLink from '@/components/chat/AskAboutLink'
 import MutationTable from '@/components/MutationTable'
 import { fetchRpe1Mutations, type MutationsResponse } from '@/lib/api'
 
@@ -23,6 +24,10 @@ export default function DnaMutationsPage() {
       <div className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="max-w-[88rem] mx-auto px-4 py-3 flex items-center gap-4">
           <h1 className="text-xl font-semibold">RPE1 DNA mutations</h1>
+          <AskAboutLink
+            className="ml-auto"
+            question="What do the RPE1 low-frequency SNP and indel counts show across dose and week in the four experiments, and which hypotheses does that bear on?"
+          />
         </div>
       </div>
 

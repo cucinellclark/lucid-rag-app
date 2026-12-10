@@ -292,9 +292,16 @@ export default function MutationChart({
   missing: MissingLibrary[]
 }) {
   const panels = mutationPanels(libraries, missing)
-  const yMax = sharedMutationMax(libraries)
   const wide = useWideRow()
   const [first, second, third, fourth] = panels
+  // One scale for all panels compares experiments; one per panel shows the
+  // small counts in the low panels, which the shared scale flattens.
+  const [shared, setShared] = useState(true)
+  const sharedMax = sharedMutationMax(libraries)
+  const yMaxFor = (panel: ChartPanel) =>
+    shared ? sharedMax : sharedMutationMax(libraries.filter((row) => row.experiment === panel.experiment)) || sharedMax
+  // With one scale, the row's inner panels can drop their repeated axis.
+  const innerAxis = !shared || !wide
 
   return (
     <div className="space-y-3">
@@ -334,12 +341,35 @@ export default function MutationChart({
 
       <h2 className="text-center text-lg font-semibold">Low-frequency mutations by week</h2>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.2fr_1.05fr_2.5fr] xl:items-start">
-        <MutationPanel panel={first} yMax={yMax} showYAxis libraries={libraries} />
-        <MutationPanel panel={second} yMax={yMax} showYAxis={!wide} libraries={libraries} />
-        <MutationPanel panel={third} yMax={yMax} showYAxis={!wide} libraries={libraries} />
+      <div className="flex justify-center">
+        <div className="inline-flex rounded-md border border-input p-0.5 text-xs" role="group" aria-label="Y axis">
+          {([
+            [true, 'Same scale for all'],
+            [false, 'Fit each experiment'],
+          ] as const).map(([value, label]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={shared === value}
+              onClick={() => setShared(value)}
+              className={
+                shared === value
+                  ? 'rounded-sm bg-primary px-2.5 py-1 font-medium text-primary-foreground'
+                  : 'rounded-sm px-2.5 py-1 text-muted-foreground hover:text-foreground'
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-      <MutationPanel panel={fourth} yMax={yMax} showYAxis libraries={libraries} />
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.2fr_1.05fr_2.5fr] xl:items-start">
+        <MutationPanel panel={first} yMax={yMaxFor(first)} showYAxis libraries={libraries} />
+        <MutationPanel panel={second} yMax={yMaxFor(second)} showYAxis={innerAxis} libraries={libraries} />
+        <MutationPanel panel={third} yMax={yMaxFor(third)} showYAxis={innerAxis} libraries={libraries} />
+      </div>
+      <MutationPanel panel={fourth} yMax={yMaxFor(fourth)} showYAxis libraries={libraries} />
     </div>
   )
 }
