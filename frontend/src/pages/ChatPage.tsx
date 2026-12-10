@@ -249,6 +249,10 @@ function autoSendRequested(state: unknown): boolean {
 /** The server answers refusals (rate limit, too long, log in) as JSON
  * {detail}; the transport passes the body through as the error message. */
 function errorText(error: Error): string {
+  // A proxy in front (Cloudflare, Vite) answers outages with an HTML page.
+  if (/^\s*<(!doctype|html)/i.test(error.message)) {
+    return 'The site could not be reached. Try again in a moment.'
+  }
   try {
     const parsed = JSON.parse(error.message) as { detail?: unknown }
     if (typeof parsed.detail === 'string') return parsed.detail
