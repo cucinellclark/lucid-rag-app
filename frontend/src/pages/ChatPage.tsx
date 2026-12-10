@@ -262,12 +262,14 @@ function ChatConversation() {
   const picked = chatConfig?.modelSelect ? modelName.trim() : ''
   const requestOptions = picked ? { headers: { 'X-Chat-Model': picked } } : undefined
 
-  const send = (text: string) => {
+  /** Send a question. Returns false when nothing was sent. */
+  const send = (text: string): boolean => {
     const t = text.trim()
     // One turn at a time: Enter while an answer streams must not start another.
-    if (!t || busy) return
+    if (!t || busy) return false
     pinned.current = true // a new question: follow its answer
     void sendMessage({ text: t }, requestOptions)
+    return true
   }
 
   // "Ask about this" on hypothesis pages and the home prompt link here with ?q=
@@ -327,7 +329,12 @@ function ChatConversation() {
     if (pinned.current) toBottom()
   }, [messages.length, status])
 
-  const handleSubmit = (m: PromptInputMessage) => send(m.text)
+  // PromptInput empties the box after a submit unless the handler throws, so
+  // throw when the question was not sent: text typed while an answer streams
+  // stays in the box to send once it finishes.
+  const handleSubmit = (m: PromptInputMessage) => {
+    if (!send(m.text)) throw new Error('not sent')
+  }
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-3xl flex-col px-4">
