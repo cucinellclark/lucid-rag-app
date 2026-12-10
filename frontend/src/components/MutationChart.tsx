@@ -27,7 +27,17 @@ import {
   type ChartSlot,
 } from '@/lib/mutations'
 
-const Y_TICKS = [0, 200, 400, 600, 800, 1000]
+/** Up to about six round ticks (steps of 1, 2 or 5 x 10^n, at least 1:
+ * counts are whole numbers) from 0 up to `max`. */
+function yTicks(max: number): number[] {
+  if (!(max > 0)) return [0]
+  const rough = Math.max(1, max / 6)
+  const pow = 10 ** Math.floor(Math.log10(rough))
+  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= rough) ?? 10 * pow
+  const ticks: number[] = []
+  for (let v = 0; v <= max + 1e-9; v += step) ticks.push(Math.round(v))
+  return ticks
+}
 
 interface ChartRow {
   key: string
@@ -222,7 +232,7 @@ function MutationPanel({
           />
           <YAxis
             domain={[0, yMax]}
-            ticks={Y_TICKS}
+            ticks={yTicks(yMax)}
             hide={!showYAxis}
             width={showYAxis ? 44 : 0}
             tick={{ fontSize: 11 }}

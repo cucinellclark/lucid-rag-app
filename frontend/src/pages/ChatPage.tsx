@@ -73,8 +73,9 @@ interface ChatConfig {
   modelSelect: boolean
 }
 
-function useChatConfig(): ChatConfig | null {
-  const [config, setConfig] = useState<ChatConfig | null>(null)
+/** undefined while loading, null if the server could not say. */
+function useChatConfig(): ChatConfig | null | undefined {
+  const [config, setConfig] = useState<ChatConfig | null | undefined>(undefined)
   useEffect(() => {
     fetch('/api/chat/config')
       .then((res) => (res.ok ? res.json() : null))
@@ -127,12 +128,30 @@ function linkCitations(text: string): string {
 // Hypothesis codes as the site writes them: Aim 2, H1c (proposal), P5 (open
 // problem), h8b (mechanistic). Not inside a word, a link or a path, so P53,
 // gamma-H2AX and existing [links](…) are left alone.
-const HYPOTHESIS_CODE = /(?<![\w[/#-])(Aim [1-3]|H[1-3][a-e]|P(?:10|[1-9])|h(?:10|[1-9])[a-d])(?![\w\]-])/g
+const HYPOTHESIS_CODE = /(?<![\w[/#-])(Aim [1-3]|[Hh](?:10|[1-9])[a-e]|P(?:10|[1-9]))(?![\w\]-])/g
 
-function nodeIdFor(code: string): string {
+/** Words of a label for matching, without its "H1d · " code prefix. */
+function labelWords(label: string): string {
+  const i = label.indexOf(' · ')
+  return (i > 0 ? label.slice(i + 3) : label).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+}
+
+/** The node a code means. H1d (proposal) and h1d (mechanistic) are different
+ * hypotheses, but the model sometimes capitalises a mechanistic one. When the
+ * text right after the code starts that node's label ("H1d (Senescence-dominant
+ * …)"), the label decides; otherwise the case does. */
+function nodeIdFor(code: string, after: string, graph: HypothesisGraph): string | null {
   if (code.startsWith('Aim ')) return `aim${code.slice(4)}`
-  if (code.startsWith('H')) return `${code.toLowerCase()}-p`
-  return code.toLowerCase()
+  if (code.startsWith('P')) return code.toLowerCase()
+  const lower = code.toLowerCase()
+  const candidates = code.startsWith('H') ? [`${lower}-p`, lower] : [lower, `${lower}-p`]
+  const following = after.slice(0, 160).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const byLabel = candidates.find((id) => {
+    const node = graph.byId.get(id)
+    const words = node ? labelWords(node.label).split(' ').slice(0, 2).join(' ') : ''
+    return words.length >= 4 && following.includes(words)
+  })
+  return byLabel ?? candidates.find((id) => graph.byId.has(id)) ?? null
 }
 
 /** Hypothesis codes in an answer -> links to their pages. Only codes the
@@ -145,9 +164,9 @@ function linkHypotheses(text: string, graph: HypothesisGraph | null): string {
     .map((piece, i) =>
       i % 2
         ? piece
-        : piece.replace(HYPOTHESIS_CODE, (code: string) => {
-            const id = nodeIdFor(code)
-            return graph.byId.has(id) ? `[${code}](/hypotheses/${id})` : code
+        : piece.replace(HYPOTHESIS_CODE, (code: string, _c: string, offset: number) => {
+            const id = nodeIdFor(code, piece.slice(offset + code.length), graph)
+            return id ? `[${code}](/hypotheses/${id})` : code
           }),
     )
     .join('')
@@ -358,6 +377,9 @@ function ChatConversation() {
   useEffect(() => {
     const q = searchParams.get('q')
     if (!q || sentQ.current === q) return
+    // Wait for the chat config: a question sent before it loads would skip
+    // the model picked in the dev Model box.
+    if (chatConfig === undefined) return
     const autoSend = autoSendRequested(location.state)
     const timer = setTimeout(() => {
       sentQ.current = q
@@ -372,7 +394,7 @@ function ChatConversation() {
     }, 0)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams])
+  }, [searchParams, chatConfig])
 
   // Follow the conversation as it grows: keep the page scrolled to the bottom
   // while the answer streams in, unless the reader has scrolled up to read.

@@ -96,6 +96,10 @@ Gy that no tool returned in this conversation; give the code alone instead.
 output fields verbatim.
 8. Be concise. The user sees charts of the data next to your answer, so give a short \
 answer rather than restating tables.
+9. Write hypothesis codes exactly as the site does, because the page links them: \
+proposal hypotheses with a capital H (H1d), mechanistic hypotheses in lower case \
+(h1d), open problems as P1-P10, aims as Aim 1-3. H1d and h1d are different \
+hypotheses.
 """
 
 # A tool slower than this fails and the model is told to retry or move on.
