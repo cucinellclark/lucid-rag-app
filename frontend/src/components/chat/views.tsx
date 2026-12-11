@@ -29,6 +29,7 @@ import { ScrnaGeneChart, ScrnaPathwayDoseChart } from '@/components/ScrnaCharts'
 import ScrnaGeneTable from '@/components/ScrnaGeneTable'
 import ScrnaPathwayTable from '@/components/ScrnaPathwayTable'
 import { useChatAsk, useReportChart } from '@/components/chat/chartContext'
+import { StudyChips, StudyHeatmaps, ViewSwitch, useChartView, type StudySummary } from '@/components/chat/StudyViews'
 import { downloadCsv, downloadPng, fileStem } from '@/lib/chartExport'
 import { sameMark, type ChartMark } from '@/lib/chartMarks'
 import { doseRateLabel } from '@/lib/doseRates'
@@ -254,6 +255,8 @@ function useMark(initial: ChartMark | null): {
   mark: ChartMark | null
   fromAnswer: boolean
   select: (m: ChartMark) => void
+  /** Select without the click-again-to-clear toggle (heatmap cells). */
+  set: (m: ChartMark) => void
   clear: () => void
 } {
   const [state, setState] = useState<{ mark: ChartMark | null; fromAnswer: boolean }>({ mark: initial, fromAnswer: initial != null })
@@ -261,6 +264,7 @@ function useMark(initial: ChartMark | null): {
     mark: state.mark,
     fromAnswer: state.fromAnswer,
     select: (m) => setState((s) => (sameMark(s.mark, m) ? { mark: null, fromAnswer: false } : { mark: m, fromAnswer: false })),
+    set: (m) => setState({ mark: m, fromAnswer: false }),
     clear: () => setState({ mark: null, fromAnswer: false }),
   }
 }
@@ -276,6 +280,7 @@ function GeneView({ view }: { view: GeneViewRef }) {
   // Open on the study the answer is about (the tool's focus), else the first.
   const [selected, setSelected] = useState<string | null>(view.focus?.dataset_id ?? null)
   const marks = useMark(focusMark(view.focus))
+  const [mode, setMode] = useChartView()
 
   useEffect(() => {
     const ac = new AbortController()
@@ -292,6 +297,16 @@ function GeneView({ view }: { view: GeneViewRef }) {
   useReportChart(current ? { kind: 'gene', gene: view.gene, dataset_id: current.dataset_id, mark: row ? mark : null } : null)
 
   const where = row ? `${row.dose ? `${row.dose}, ` : ''}${current?.x_axis === 'week' ? 'week' : 'session'} ${row.week}` : ''
+  const summaries: StudySummary[] = results.map((r) => ({
+    id: r.dataset_id,
+    name: r.study_name,
+    cellType: r.cell_type,
+    cells: r.rows.map((x) => ({ dose: x.dose, week: x.week, value: x.log2FoldChange, significant: x.padj != null && x.padj < 0.05 })),
+  }))
+  const pickStudy = (id: string) => {
+    setSelected(id)
+    marks.clear()
+  }
   const caption =
     row && current ? (
       <MarkCaption
@@ -314,20 +329,36 @@ function GeneView({ view }: { view: GeneViewRef }) {
         label: 'Gene Explorer',
       }}
       csv={current ? () => current.rows.map((r) => ({ study: current.study_name, dataset_id: current.dataset_id, ...r })) : undefined}
-      table={current ? <ExpressionTable rows={current.rows} gene={current.gene} datasetId={current.dataset_id} /> : undefined}
-      caption={caption}
+      // The heatmap has its own hint; the table needs no selection line.
+      caption={mode === 'table' || (mode === 'heatmap' && !row) ? null : caption}
     >
       {error && <p className="text-xs text-destructive">{error}</p>}
       {!error && !data && <Spinner />}
-      <StudyPicker
-        studies={results}
-        current={current?.dataset_id}
-        onPick={(id) => {
-          setSelected(id)
-          marks.clear()
-        }}
-      />
       {current && (
+        <div className="mb-2 flex justify-end">
+          <ViewSwitch mode={mode} onChange={setMode} />
+        </div>
+      )}
+      {mode !== 'heatmap' && <StudyChips studies={summaries} current={current?.dataset_id} onPick={pickStudy} />}
+      {current && mode === 'heatmap' && (
+        <StudyHeatmaps
+          studies={summaries}
+          current={current.dataset_id}
+          mark={row ? mark : null}
+          valueLabel="log2FC"
+          onPick={(id, m) => {
+            setSelected(id)
+            if (m) marks.set(m)
+            else marks.clear()
+          }}
+        />
+      )}
+      {current && mode === 'table' && (
+        <div className="max-h-96 overflow-auto rounded border">
+          <ExpressionTable rows={current.rows} gene={current.gene} datasetId={current.dataset_id} />
+        </div>
+      )}
+      {current && mode === 'bars' && (
         <ExpressionChart
           rows={current.rows}
           gene={current.gene}
@@ -353,6 +384,7 @@ function PathwayView({ view }: { view: PathwayViewRef }) {
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(view.focus?.dataset_id ?? null)
   const marks = useMark(focusMark(view.focus))
+  const [mode, setMode] = useChartView()
 
   useEffect(() => {
     const ac = new AbortController()
@@ -365,6 +397,16 @@ function PathwayView({ view }: { view: PathwayViewRef }) {
   const mark = marks.fromAnswer && current?.dataset_id !== view.focus?.dataset_id ? null : marks.mark
   const row = current && mark ? current.rows.find((r) => r.dose === mark.dose && r.week === mark.week) : undefined
   const libraryLabel = LIBRARY_LABELS[view.library] ?? view.library
+  const summaries: StudySummary[] = results.map((r) => ({
+    id: r.dataset_id,
+    name: r.study_name,
+    cellType: r.cell_type,
+    cells: r.rows.map((x) => ({ dose: x.dose, week: x.week, value: x.nes, significant: x.fdr != null && x.fdr < 0.05 })),
+  }))
+  const pickStudy = (id: string) => {
+    setSelected(id)
+    marks.clear()
+  }
 
   useReportChart(
     current ? { kind: 'pathway', term: view.term, library: view.library, dataset_id: current.dataset_id, mark: row ? mark : null } : null,
@@ -396,55 +438,39 @@ function PathwayView({ view }: { view: PathwayViewRef }) {
         label: 'Gene Explorer',
       }}
       csv={current ? () => current.rows.map((r) => ({ study: current.study_name, dataset_id: current.dataset_id, term: view.term, ...r })) : undefined}
-      table={current && data ? <PathwayTable rows={current.rows} term={data.term} datasetId={current.dataset_id} /> : undefined}
-      caption={caption}
+      // The heatmap has its own hint; the table needs no selection line.
+      caption={mode === 'table' || (mode === 'heatmap' && !row) ? null : caption}
     >
       {error && <p className="text-xs text-destructive">{error}</p>}
       {!error && !data && <Spinner />}
-      <StudyPicker
-        studies={results}
-        current={current?.dataset_id}
-        onPick={(id) => {
-          setSelected(id)
-          marks.clear()
-        }}
-      />
-      {current && data && (
+      {current && (
+        <div className="mb-2 flex justify-end">
+          <ViewSwitch mode={mode} onChange={setMode} />
+        </div>
+      )}
+      {mode !== 'heatmap' && <StudyChips studies={summaries} current={current?.dataset_id} onPick={pickStudy} />}
+      {current && mode === 'heatmap' && (
+        <StudyHeatmaps
+          studies={summaries}
+          current={current.dataset_id}
+          mark={row ? mark : null}
+          valueLabel="NES"
+          onPick={(id, m) => {
+            setSelected(id)
+            if (m) marks.set(m)
+            else marks.clear()
+          }}
+        />
+      )}
+      {current && data && mode === 'table' && (
+        <div className="max-h-96 overflow-auto rounded border">
+          <PathwayTable rows={current.rows} term={data.term} datasetId={current.dataset_id} />
+        </div>
+      )}
+      {current && data && mode === 'bars' && (
         <PathwayChart rows={current.rows} term={data.term} datasetId={current.dataset_id} selected={row ? mark : null} onSelect={marks.select} />
       )}
     </Frame>
-  )
-}
-
-/** One button per study; the chart shows the picked one. */
-function StudyPicker({
-  studies,
-  current,
-  onPick,
-}: {
-  studies: { dataset_id: string; study_name: string }[]
-  current: string | undefined
-  onPick: (datasetId: string) => void
-}) {
-  if (studies.length < 2) return null
-  return (
-    <div className="mb-2 flex flex-wrap gap-1" role="tablist" aria-label="Study">
-      {studies.map((r) => (
-        <button
-          key={r.dataset_id}
-          type="button"
-          role="tab"
-          aria-selected={r.dataset_id === current}
-          onClick={() => onPick(r.dataset_id)}
-          className={cn(
-            'rounded-full border px-2 py-0.5 text-xs',
-            r.dataset_id === current ? 'border-foreground bg-foreground text-background' : 'text-muted-foreground hover:text-foreground',
-          )}
-        >
-          {r.study_name}
-        </button>
-      ))}
-    </div>
   )
 }
 
