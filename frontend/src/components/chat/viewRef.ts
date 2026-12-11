@@ -2,10 +2,20 @@
 
 import type { Source } from '@/lib/api'
 
+/** The mark a chart opens on (ChartFocus in chat_tools.py): set by the tool
+ * from the data, never by the model. */
+export interface ChartFocus {
+  dataset_id?: string | null
+  dose?: string | null
+  week?: number | null
+  phase?: string | null
+}
+
 export interface GeneViewRef {
   kind: 'gene'
   gene: string
   datasets: string[]
+  focus?: ChartFocus | null
 }
 
 export interface PathwayViewRef {
@@ -14,11 +24,13 @@ export interface PathwayViewRef {
   /** The stored library name, e.g. MSigDB_Hallmark_2020. */
   library: string
   datasets: string[]
+  focus?: ChartFocus | null
 }
 
 export interface ScrnaGeneViewRef {
   kind: 'scrna_gene'
   gene: string
+  focus?: ChartFocus | null
 }
 
 export interface ScrnaPathwayViewRef {
@@ -26,6 +38,7 @@ export interface ScrnaPathwayViewRef {
   /** The stored gene-set id, e.g. HALLMARK_P53_PATHWAY. */
   pathway: string
   collection: string
+  focus?: ChartFocus | null
 }
 
 export interface MutationsViewRef {

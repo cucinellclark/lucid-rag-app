@@ -14,6 +14,7 @@ import {
 } from 'recharts'
 import type { ExpressionRow } from '@/lib/api'
 import { compareDoses, doseColor, doseRateFor, doseRateLabel } from '@/lib/doseRates'
+import { CLICKABLE_BARS, MARK_STROKE, clickedPoint, sameMark, type SelectableProps } from '@/lib/chartMarks'
 
 // Significance colors
 const SIG_COLORS = {
@@ -23,7 +24,7 @@ const SIG_COLORS = {
   ns: '#9ca3af',     // gray — not significant
 }
 
-interface Props {
+interface Props extends SelectableProps {
   rows: ExpressionRow[]
   gene: string
   datasetId: string
@@ -166,6 +167,8 @@ function SingleContrastChart({
   xAxis,
   showStars,
   onToggleStars,
+  selected,
+  onSelect,
 }: Omit<Props, 'grouping' | 'datasetId'> & { showStars: boolean; onToggleStars: (checked: boolean) => void }) {
   const xLabel = xAxis === 'week' ? 'Week' : 'Session'
 
@@ -182,7 +185,7 @@ function SingleContrastChart({
     }))
 
   return (
-    <div className="space-y-2">
+    <div className={onSelect ? `space-y-2 ${CLICKABLE_BARS}` : 'space-y-2'}>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
         <span />
         <h3 className="text-lg font-semibold text-center">{gene} — log2 Fold Change by {xLabel}</h3>
@@ -231,10 +234,21 @@ function SingleContrastChart({
           <ReferenceLine y={1} stroke="#999" strokeDasharray="6 3" strokeWidth={0.5} />
           <ReferenceLine y={-1} stroke="#999" strokeDasharray="6 3" strokeWidth={0.5} />
 
-          <Bar dataKey="lfc" maxBarSize={50}>
+          <Bar
+            dataKey="lfc"
+            maxBarSize={50}
+            onClick={onSelect ? (item) => {
+              const week = clickedPoint(item)?.week
+              if (typeof week === 'number') onSelect({ dose: null, week })
+            } : undefined}
+          >
             <ErrorBar dataKey="se" width={4} strokeWidth={1.5} stroke="#666" />
             {chartData.map((entry, idx) => (
-              <Cell key={idx} fill={String(entry.color)} />
+              <Cell
+                key={idx}
+                fill={String(entry.color)}
+                {...(sameMark(selected, { dose: null, week: Number(entry.week) }) ? MARK_STROKE : {})}
+              />
             ))}
             {showStars && (
               <LabelList
@@ -291,6 +305,8 @@ function GroupedDoseChart({
   xAxis,
   showStars,
   onToggleStars,
+  selected,
+  onSelect,
 }: Omit<Props, 'grouping'> & { showStars: boolean; onToggleStars: (checked: boolean) => void }) {
   // Get unique doses in dose-rate order
   const doseSet = new Set<string>()
@@ -325,7 +341,7 @@ function GroupedDoseChart({
   const xLabel = xAxis === 'week' ? 'Week' : 'Session'
 
   return (
-    <div className="space-y-2">
+    <div className={onSelect ? `space-y-2 ${CLICKABLE_BARS}` : 'space-y-2'}>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
         <span />
         <h3 className="text-lg font-semibold text-center">{gene} — log2 Fold Change by {xLabel}</h3>
@@ -388,7 +404,14 @@ function GroupedDoseChart({
               fill={colors[dose]}
               name={`${dose}_lfc`}
               maxBarSize={40}
+              onClick={onSelect ? (item) => {
+                const week = clickedPoint(item)?.week
+                if (typeof week === 'number') onSelect({ dose, week })
+              } : undefined}
             >
+              {chartData.map((point, idx) => (
+                <Cell key={idx} {...(sameMark(selected, { dose, week: Number(point.week) }) ? MARK_STROKE : {})} />
+              ))}
               <ErrorBar
                 dataKey={`${dose}_se`}
                 width={4}
@@ -437,7 +460,7 @@ function GroupedDoseChart({
   )
 }
 
-export default function ExpressionChart({ rows, gene, datasetId, xAxis, grouping }: Props) {
+export default function ExpressionChart({ rows, gene, datasetId, xAxis, grouping, selected, onSelect }: Props) {
   const [showStars, setShowStars] = useState(true)
   if (rows.length === 0) return null
 
@@ -450,6 +473,8 @@ export default function ExpressionChart({ rows, gene, datasetId, xAxis, grouping
         xAxis={xAxis}
         showStars={showStars}
         onToggleStars={setShowStars}
+        selected={selected}
+        onSelect={onSelect}
       />
     )
   }
@@ -463,6 +488,8 @@ export default function ExpressionChart({ rows, gene, datasetId, xAxis, grouping
       xAxis={xAxis}
       showStars={showStars}
       onToggleStars={setShowStars}
+      selected={selected}
+      onSelect={onSelect}
     />
   )
 }

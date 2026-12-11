@@ -25,12 +25,12 @@ import re
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import pydantic_ai
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from pydantic_ai import Agent
 from pydantic_ai.capabilities import ProcessHistory
 from pydantic_ai.exceptions import ModelAPIError, UsageLimitExceeded
@@ -48,6 +48,8 @@ from pydantic_ai.ui.vercel_ai.response_types import (
 from pydantic_ai.usage import UsageLimits
 
 from lucid_rag.app import chat_tools
+from lucid_rag.app import pathway as pathway_db
+from lucid_rag.app import scrna as scrna_db
 from lucid_rag.app.config import get_settings
 from lucid_rag.app.ratelimit import SlidingWindow, client_key
 
@@ -332,6 +334,87 @@ def _too_long(hint: str = "") -> JSONResponse:
     )
 
 
+# -- what the reader's charts show (docs/CHART_INTERACTION_PLAN.md, C) --------
+#
+# The page sends, with each question, the state of the charts in the latest
+# answer: which study is picked and which bar is selected. Every field is an
+# id or a short name in a fixed alphabet, so the sentence the model gets is
+# written here from checked values and cannot carry instructions.
+
+_Id = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,64}$")]
+_Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9 _.,:;()/+'-]{1,200}$")]
+
+
+class _MarkIn(BaseModel, extra="forbid"):
+    dose: _Id | None = None
+    week: Annotated[int, Field(ge=0, le=100)] | None = None
+    phase: Literal[scrna_db.PHASES] | None = None  # type: ignore[valid-type]
+
+
+class _ChartIn(BaseModel, extra="forbid"):
+    kind: Literal["gene", "pathway", "scrna_gene", "scrna_pathway"]
+    gene: _Id | None = None
+    term: _Name | None = None
+    library: Literal[pathway_db.LIBRARIES] | None = None  # type: ignore[valid-type]
+    pathway: _Name | None = None
+    collection: Literal[scrna_db.COLLECTIONS] | None = None  # type: ignore[valid-type]
+    dataset_id: _Id | None = None
+    mark: _MarkIn | None = None
+
+
+MAX_CHARTS = 5
+
+
+def _mark_text(m: _MarkIn | None) -> str:
+    if m is None:
+        return ""
+    bits = [
+        f"dose {m.dose}" if m.dose else "",
+        f"week {m.week}" if m.week is not None else "",
+        f"{m.phase} phase" if m.phase else "",
+    ]
+    picked = ", ".join(b for b in bits if b)
+    return f"; the reader selected {picked}" if picked else ""
+
+
+def _chart_line(c: _ChartIn) -> str:
+    study = f", study {c.dataset_id}" if c.dataset_id else ""
+    if c.kind == "gene" and c.gene:
+        what = f"bulk RNA-seq of {c.gene}{study}"
+    elif c.kind == "pathway" and c.term:
+        what = f"pathway {c.term} ({c.library or 'hallmark'}){study}"
+    elif c.kind == "scrna_gene" and c.gene:
+        what = f"single-cell KO vs WT of {c.gene}"
+    elif c.kind == "scrna_pathway" and c.pathway:
+        what = f"single-cell KO vs WT of {c.pathway} ({c.collection or 'hallmark'})"
+    else:
+        return ""
+    return f"- {what}{_mark_text(c.mark)}"
+
+
+def chart_instructions(body: Any) -> str | None:
+    """One line per valid chart in the request's `charts`, or None. Invalid
+    entries are dropped one by one; the question still goes through."""
+    raw = body.get("charts") if isinstance(body, dict) else None
+    if not isinstance(raw, list):
+        return None
+    lines = []
+    for item in raw[:MAX_CHARTS]:
+        try:
+            line = _chart_line(_ChartIn.model_validate(item))
+        except ValidationError:
+            continue
+        if line:
+            lines.append(line)
+    if not lines:
+        return None
+    return (
+        "The reader's question refers to these charts, as they are on screen now "
+        "(a selected value is what 'this' or 'here' most likely means):\n"
+        + "\n".join(lines)
+    )
+
+
 async def _check_body(request: Request) -> JSONResponse | None:
     """Refuse oversized or overlong conversations before any model call.
 
@@ -358,6 +441,10 @@ async def chat(request: Request) -> Response:
     s = get_settings()
     if (refused := await _check_body(request)) is not None:
         return refused
+    try:
+        extra = chart_instructions(json.loads(await request.body()))
+    except ValueError:
+        extra = None
     per_client, site_wide = _limiters()
     if (wait := per_client.hit(client_key(request))) is not None:
         return _too_busy(wait, "from you")
@@ -385,4 +472,5 @@ async def chat(request: Request) -> Response:
             input_tokens_limit=s.chat_input_tokens_limit,
         ),
         sdk_version=7,
+        instructions=extra,
     )

@@ -9,11 +9,13 @@ import {
   ReferenceLine,
   ResponsiveContainer,
   LabelList,
+  Cell,
 } from 'recharts'
 import type { PathwayRow } from '@/lib/api'
 import { compareDoses, doseColor, doseRateFor, doseRateLabel } from '@/lib/doseRates'
+import { CLICKABLE_BARS, MARK_STROKE, clickedPoint, sameMark, type SelectableProps } from '@/lib/chartMarks'
 
-interface Props {
+interface Props extends SelectableProps {
   rows: PathwayRow[]
   term: string
   datasetId: string
@@ -126,7 +128,7 @@ function formatFdr(fdr: number | null): string {
   return fdr.toFixed(4)
 }
 
-export default function PathwayChart({ rows, term, datasetId }: Props) {
+export default function PathwayChart({ rows, term, datasetId, selected, onSelect }: Props) {
   const [showStars, setShowStars] = useState(true)
   if (rows.length === 0) return null
 
@@ -154,7 +156,7 @@ export default function PathwayChart({ rows, term, datasetId }: Props) {
     .map(([week, values]) => ({ week, ...values }))
 
   return (
-    <div className="space-y-2">
+    <div className={onSelect ? `space-y-2 ${CLICKABLE_BARS}` : 'space-y-2'}>
       <div className="flex items-start justify-between gap-3">
         <h3 className="flex-1 text-center text-base font-semibold leading-snug">
           {term} — NES by Week
@@ -222,7 +224,14 @@ export default function PathwayChart({ rows, term, datasetId }: Props) {
               fill={colors[dose]}
               name={`${dose}_nes`}
               maxBarSize={40}
+              onClick={onSelect ? (item) => {
+                const week = clickedPoint(item)?.week
+                if (typeof week === 'number') onSelect({ dose, week })
+              } : undefined}
             >
+              {chartData.map((point, idx) => (
+                <Cell key={idx} {...(sameMark(selected, { dose, week: Number(point.week) }) ? MARK_STROKE : {})} />
+              ))}
               {showStars && (
                 <LabelList
                   dataKey={`${dose}_stars`}

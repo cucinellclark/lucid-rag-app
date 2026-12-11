@@ -834,3 +834,110 @@ def test_list_experiments_empty_status_explains() -> None:
     assert isinstance(r, chat_tools.ExperimentListResult)
     assert r.experiments == []
     assert r.note and "Statuses present" in r.note
+
+
+# ---------------------------------------------------------------------------
+# Chart focus: the mark a chat chart opens on (CHART_INTERACTION_PLAN.md, B)
+# ---------------------------------------------------------------------------
+
+
+def _expr_row(
+    dose: str | None, week: int, lfc: float | None, padj: float | None
+) -> Any:
+    return expression.ExpressionRow(
+        gene="G",
+        baseMean=1.0,
+        log2FoldChange=lfc,
+        lfcSE=0.1,
+        stat=None,
+        pvalue=None,
+        padj=padj,
+        condition=None,
+        dose=dose,
+        week=week,
+    )
+
+
+def _study(dataset_id: str, rows: list[Any]) -> Any:
+    return expression.StudyExpressionResult(
+        study_id="s",
+        study_name=dataset_id,
+        cell_type=None,
+        dataset_id=dataset_id,
+        gene="G",
+        rows=rows,
+        x_axis="week",
+        grouping="dose",
+    )
+
+
+def test_gene_focus_is_largest_significant_change_across_studies() -> None:
+    focus = chat_tools._gene_focus(
+        [
+            _study("a", [_expr_row("dA", 1, 3.0, 0.2), _expr_row("dB", 2, -1.5, 0.01)]),
+            _study(
+                "b", [_expr_row("dJ", 9, -2.5, 0.001), _expr_row("dF", 1, 0.5, 0.04)]
+            ),
+        ]
+    )
+    # dA week 1 has the biggest change but is not significant.
+    assert focus == chat_tools.ChartFocus(dataset_id="b", dose="dJ", week=9)
+
+
+def test_gene_focus_is_none_without_significant_rows() -> None:
+    assert chat_tools._gene_focus([_study("a", [_expr_row("dA", 1, 3.0, 0.5)])]) is None
+
+
+def test_gene_focus_handles_single_contrast_rows() -> None:
+    focus = chat_tools._gene_focus([_study("ko", [_expr_row(None, 4, 1.2, 0.001)])])
+    assert focus == chat_tools.ChartFocus(dataset_id="ko", dose=None, week=4)
+
+
+def test_pathway_focus_uses_fdr_and_abs_nes() -> None:
+    def prow(dose: str, week: int, nes: float, fdr: float) -> Any:
+        return pathway.PathwayRow(dose=dose, week=week, nes=nes, fdr=fdr)
+
+    study = pathway.PathwayStudyResult(
+        study_name="x",
+        cell_type=None,
+        dataset_id="x",
+        x_axis="week",
+        grouping="dose",
+        rows=[
+            prow("dA", 1, 2.9, 0.3),
+            prow("dB", 3, -2.1, 0.01),
+            prow("dC", 5, 1.8, 0.02),
+        ],
+    )
+    assert chat_tools._pathway_focus([study]) == chat_tools.ChartFocus(
+        dataset_id="x", dose="dB", week=3
+    )
+
+
+def test_scrna_gene_focus_ignores_padj() -> None:
+    def grow(dose: str, phase: str, fc: float, padj: float) -> Any:
+        return scrna.GeneRow(
+            phase=phase,
+            dose=dose,
+            avg_log2fc=fc,
+            pct_ko=0.5,
+            pct_wt=0.5,
+            p_val_adj=padj,
+        )
+
+    rows = [grow("0", "G1", 0.4, 1e-9), grow("C", "S", -0.9, 0.8)]
+    assert chat_tools._scrna_gene_focus(rows) == chat_tools.ChartFocus(
+        dose="C", phase="S"
+    )
+    assert chat_tools._scrna_gene_focus([]) is None
+
+
+def test_scrna_pathway_focus_needs_significance() -> None:
+    def prow(dose: str, phase: str, nes: float, padj: float) -> Any:
+        return scrna.PathwayRow(dose=dose, phase=phase, nes=nes, padj=padj)
+
+    rows = [prow("A", "G1", 2.5, 0.2), prow("B", "S", -1.9, 0.01)]
+    assert chat_tools._scrna_pathway_focus(rows) == chat_tools.ChartFocus(
+        dose="B", phase="S"
+    )
+    assert chat_tools._scrna_pathway_focus(rows[:1]) is None

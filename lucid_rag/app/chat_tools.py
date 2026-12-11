@@ -229,10 +229,23 @@ class StudyExpressionSummary(BaseModel):
     note: str | None = None
 
 
+class ChartFocus(BaseModel):
+    """The mark a chart opens on and outlines: the value the answer is most
+    likely about. Chosen here from the data, never by the model, so it always
+    names a value that exists. Dose codes are the stored ones the charts use
+    (dA, A, ...), not the Gy labels the model sees for single-cell data."""
+
+    dataset_id: str | None = None
+    dose: str | None = None
+    week: int | None = None
+    phase: str | None = None
+
+
 class GeneView(BaseModel):
     kind: Literal["gene"] = "gene"
     gene: str
     datasets: list[str]
+    focus: ChartFocus | None = None
 
 
 class GeneExpressionResult(BaseModel):
@@ -278,6 +291,23 @@ async def _gene_suggestions(gene: str, limit: int = 8) -> list[str]:
         if found.genes:
             return found.genes
     return []
+
+
+def _gene_focus(results: list[expression.StudyExpressionResult]) -> ChartFocus | None:
+    """The significant contrast with the largest fold change, in any study.
+    None when nothing is significant: then there is no one value to point at."""
+    best: tuple[float, str, expression.ExpressionRow] | None = None
+    for s in results:
+        for r in s.rows:
+            if not _is_sig(r) or r.log2FoldChange is None:
+                continue
+            size = abs(r.log2FoldChange)
+            if best is None or size > best[0]:
+                best = (size, s.dataset_id, r)
+    if best is None:
+        return None
+    _, dataset_id, r = best
+    return ChartFocus(dataset_id=dataset_id, dose=r.dose, week=r.week)
 
 
 def _summarise_study(
@@ -344,7 +374,11 @@ async def get_gene_expression(gene: str) -> GeneExpressionResult | ToolError:
         return ToolError(error="The bulk expression database is not available.")
 
     comparisons = await _comparisons()
-    view = GeneView(gene=data.gene, datasets=[s.dataset_id for s in data.results])
+    view = GeneView(
+        gene=data.gene,
+        datasets=[s.dataset_id for s in data.results],
+        focus=_gene_focus(data.results),
+    )
     if not data.results:
         return GeneExpressionResult(
             gene=data.gene,
@@ -407,6 +441,7 @@ class PathwayView(BaseModel):
     term: str
     library: str
     datasets: list[str]
+    focus: ChartFocus | None = None
 
 
 class PathwayScoresResult(BaseModel):
@@ -420,6 +455,21 @@ class PathwayScoresResult(BaseModel):
 
 def _pathway_point(r: pathway.PathwayRow) -> PathwayPoint:
     return PathwayPoint(dose=r.dose, week=r.week, nes=_sig(r.nes), fdr=_sig(r.fdr, 2))
+
+
+def _pathway_focus(results: list[pathway.PathwayStudyResult]) -> ChartFocus | None:
+    """The significant (FDR) score with the largest |NES|, in any study."""
+    best: tuple[float, str, pathway.PathwayRow] | None = None
+    for s in results:
+        for r in s.rows:
+            if r.fdr is None or r.fdr >= SIGNIFICANT or r.nes is None:
+                continue
+            if best is None or abs(r.nes) > best[0]:
+                best = (abs(r.nes), s.dataset_id, r)
+    if best is None:
+        return None
+    _, dataset_id, r = best
+    return ChartFocus(dataset_id=dataset_id, dose=r.dose, week=r.week)
 
 
 def _summarise_pathway_study(
@@ -509,7 +559,10 @@ async def get_pathway_scores(
         return ToolError(error="The pathway database is not available.")
 
     view = PathwayView(
-        term=data.term, library=lib, datasets=[s.dataset_id for s in data.results]
+        term=data.term,
+        library=lib,
+        datasets=[s.dataset_id for s in data.results],
+        focus=_pathway_focus(data.results),
     )
     for cap in (MAX_ROWS, 10, 6, 3, 0):
         result = PathwayScoresResult(
@@ -554,9 +607,18 @@ class ScrnaGenePoint(BaseModel):
     padj: float | None
 
 
+def _scrna_gene_focus(rows: list[scrna.GeneRow]) -> ChartFocus | None:
+    """The largest KO-vs-WT difference. Not filtered by padj: the site warns
+    that those p-values treat cells as replicates (SCRNA_CAVEAT)."""
+    with_fc = [r for r in rows if r.avg_log2fc is not None]
+    top = max(with_fc, key=lambda r: abs(r.avg_log2fc or 0.0), default=None)
+    return ChartFocus(dose=top.dose, phase=top.phase) if top else None
+
+
 class ScrnaGeneView(BaseModel):
     kind: Literal["scrna_gene"] = "scrna_gene"
     gene: str
+    focus: ChartFocus | None = None
 
 
 class ScrnaGeneResult(BaseModel):
@@ -628,7 +690,7 @@ async def get_scrna_gene(gene: str) -> ScrnaGeneResult | ToolError:
         not_reported=[
             f"{SCRNA_DOSE_GY.get(a.dose, a.dose)} {a.phase}" for a in data.absent
         ],
-        view=ScrnaGeneView(gene=data.gene),
+        view=ScrnaGeneView(gene=data.gene, focus=_scrna_gene_focus(data.rows)),
     )
 
 
@@ -655,6 +717,18 @@ class ScrnaPathwayView(BaseModel):
     kind: Literal["scrna_pathway"] = "scrna_pathway"
     pathway: str
     collection: str
+    focus: ChartFocus | None = None
+
+
+def _scrna_pathway_focus(rows: list[scrna.PathwayRow]) -> ChartFocus | None:
+    """The significant score with the largest |NES|."""
+    sig = [
+        r
+        for r in rows
+        if r.nes is not None and r.padj is not None and r.padj < SIGNIFICANT
+    ]
+    top = max(sig, key=lambda r: abs(r.nes or 0.0), default=None)
+    return ChartFocus(dose=top.dose, phase=top.phase) if top else None
 
 
 class ScrnaPathwayResult(BaseModel):
@@ -749,7 +823,11 @@ async def get_scrna_pathway(
             )
             for r in data.rows
         ],
-        view=ScrnaPathwayView(pathway=data.pathway, collection=collection),
+        view=ScrnaPathwayView(
+            pathway=data.pathway,
+            collection=collection,
+            focus=_scrna_pathway_focus(data.rows),
+        ),
     )
 
 

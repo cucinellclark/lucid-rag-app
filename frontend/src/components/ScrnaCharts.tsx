@@ -12,6 +12,7 @@ import {
 } from 'recharts'
 import type { ScrnaGeneRow, ScrnaPathwayRow } from '@/lib/api'
 import { SCRNA_DOSES, SCRNA_PHASES, scrnaDoseTick } from '@/lib/scrna'
+import { CLICKABLE_BARS, MARK_STROKE, clickedPoint, sameMark, type SelectableProps } from '@/lib/chartMarks'
 
 type ChartPoint = Record<string, number | string | null>
 
@@ -110,12 +111,14 @@ export function ScrnaGeneChart({
   gene,
   rows,
   phases,
+  selected,
+  onSelect,
 }: {
   gene: string
   rows: ScrnaGeneRow[]
   /** Phase ids to draw. Defaults to all three. */
   phases?: readonly string[]
-}) {
+} & SelectableProps) {
   const shownPhases = SCRNA_PHASES.filter((phase) => !phases || phases.includes(phase.id))
   const lookup = new Map<string, ScrnaGeneRow>()
   rows.forEach((row) => lookup.set(`${row.dose}|${row.phase}`, row))
@@ -132,7 +135,7 @@ export function ScrnaGeneChart({
   })
 
   return (
-    <div className="space-y-2">
+    <div className={onSelect ? `space-y-2 ${CLICKABLE_BARS}` : 'space-y-2'}>
       <h3 className="text-center text-lg font-semibold">{gene} — avg log2 fold change by dose</h3>
       <ResponsiveContainer width="100%" height={420}>
         <BarChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 8 }}>
@@ -183,7 +186,20 @@ export function ScrnaGeneChart({
           <ReferenceLine y={1} stroke="#999" strokeDasharray="6 3" strokeWidth={0.5} />
           <ReferenceLine y={-1} stroke="#999" strokeDasharray="6 3" strokeWidth={0.5} />
           {shownPhases.map((phase) => (
-            <Bar key={phase.id} dataKey={phase.id} fill={phase.color} maxBarSize={36} />
+            <Bar
+              key={phase.id}
+              dataKey={phase.id}
+              fill={phase.color}
+              maxBarSize={36}
+              onClick={onSelect ? (item) => {
+                const dose = clickedPoint(item)?.dose
+                if (typeof dose === 'string') onSelect({ dose, phase: phase.id })
+              } : undefined}
+            >
+              {chartData.map((point, idx) => (
+                <Cell key={idx} {...(sameMark(selected, { dose: String(point.dose), phase: phase.id }) ? MARK_STROKE : {})} />
+              ))}
+            </Bar>
           ))}
         </BarChart>
       </ResponsiveContainer>
@@ -196,7 +212,12 @@ export function ScrnaGeneChart({
   )
 }
 
-export function ScrnaPathwayDoseChart({ label, rows }: { label: string; rows: ScrnaPathwayRow[] }) {
+export function ScrnaPathwayDoseChart({
+  label,
+  rows,
+  selected,
+  onSelect,
+}: { label: string; rows: ScrnaPathwayRow[] } & SelectableProps) {
   const lookup = new Map<string, ScrnaPathwayRow>()
   rows.forEach((row) => lookup.set(`${row.dose}|${row.phase}`, row))
 
@@ -216,7 +237,7 @@ export function ScrnaPathwayDoseChart({ label, rows }: { label: string; rows: Sc
   )
 
   return (
-    <div className="space-y-2">
+    <div className={onSelect ? `space-y-2 ${CLICKABLE_BARS}` : 'space-y-2'}>
       <h3 className="text-center text-base font-semibold leading-snug">{label} — NES by dose</h3>
       <ResponsiveContainer width="100%" height={420}>
         <BarChart data={chartData} margin={{ top: 28, right: 30, left: 20, bottom: 16 }}>
@@ -264,7 +285,19 @@ export function ScrnaPathwayDoseChart({ label, rows }: { label: string; rows: Sc
           />
           <ReferenceLine y={0} stroke="#666" strokeDasharray="3 3" />
           {SCRNA_PHASES.map((phase) => (
-            <Bar key={phase.id} dataKey={phase.id} fill={phase.color} maxBarSize={36}>
+            <Bar
+              key={phase.id}
+              dataKey={phase.id}
+              fill={phase.color}
+              maxBarSize={36}
+              onClick={onSelect ? (item) => {
+                const dose = clickedPoint(item)?.dose
+                if (typeof dose === 'string') onSelect({ dose, phase: phase.id })
+              } : undefined}
+            >
+              {chartData.map((point, idx) => (
+                <Cell key={idx} {...(sameMark(selected, { dose: String(point.dose), phase: phase.id }) ? MARK_STROKE : {})} />
+              ))}
               <LabelList
                 dataKey={`${phase.id}_stars`}
                 content={(props) => (

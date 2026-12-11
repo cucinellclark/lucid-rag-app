@@ -9,7 +9,7 @@ components/chat/views.tsx draws from the existing REST routes.
 Dev only: when the server has CHAT_MODEL_SELECT on (GET /api/chat/config), a
 model-name box above the input sends another model in the X-Chat-Model header. */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from 'ai'
@@ -27,6 +27,7 @@ import {
   type PromptInputMessage,
 } from '@/components/ai-elements/prompt-input'
 import { ChatView } from '@/components/chat/views'
+import { ChartKeyContext, ChatChartContext, type ChartState, type ChatChartApi } from '@/components/chat/chartContext'
 import { viewOf } from '@/components/chat/viewRef'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
@@ -231,7 +232,7 @@ function toolLabel(name: string, input: unknown, done: boolean): string {
   }
 }
 
-function ToolCall({ part }: { part: ToolPart }) {
+function ToolCall({ part, messageId }: { part: ToolPart; messageId: string }) {
   const name = getToolName(part as Parameters<typeof getToolName>[0])
   const done = part.state === 'output-available'
   const toolError =
@@ -254,7 +255,11 @@ function ToolCall({ part }: { part: ToolPart }) {
         {toolLabel(name, part.input, done || !!toolError)}
         {toolError ? `: ${toolError}` : done ? '' : '…'}
       </div>
-      {view && <ChatView view={view} />}
+      {view && (
+        <ChartKeyContext.Provider value={`${messageId}/${part.toolCallId}`}>
+          <ChatView view={view} />
+        </ChartKeyContext.Provider>
+      )}
     </div>
   )
 }
@@ -265,7 +270,7 @@ function AssistantMessage({ message, streaming }: { message: UIMessage; streamin
       {message.parts.map((part, i) => {
         if (part.type === 'text') return <Markdown key={i} text={part.text} />
         if (part.type === 'reasoning') return <Thinking key={i} text={part.text} streaming={streaming && part.state === 'streaming'} />
-        if (isToolUIPart(part)) return <ToolCall key={part.toolCallId} part={part as ToolPart} />
+        if (isToolUIPart(part)) return <ToolCall key={part.toolCallId} part={part as ToolPart} messageId={message.id} />
         return null
       })}
     </div>
@@ -356,14 +361,39 @@ function ChatConversation() {
   const requestOptions = picked ? { headers: { 'X-Chat-Model': picked } } : undefined
 
   /** Send a question. Returns false when nothing was sent. */
+  // What each chart in the conversation shows (study picked, bar selected),
+  // keyed `${messageId}/${toolCallId}`. Sent with the next question so the
+  // model knows what the reader is looking at (CHART_INTERACTION_PLAN.md, C).
+  const chartStates = useRef(new Map<string, ChartState>())
+
   const send = (text: string): boolean => {
     const t = text.trim()
     // One turn at a time: Enter while an answer streams must not start another.
     if (!t || busy) return false
     pinned.current = true // a new question: follow its answer
-    void sendMessage({ text: t }, requestOptions)
+    // Only the charts of the latest answer: those are the ones on screen.
+    const lastAnswer = [...messages].reverse().find((m) => m.role === 'assistant')
+    const charts = lastAnswer
+      ? [...chartStates.current.entries()].filter(([key]) => key.startsWith(`${lastAnswer.id}/`)).map(([, state]) => state).slice(-5)
+      : []
+    void sendMessage({ text: t }, charts.length ? { ...requestOptions, body: { charts } } : requestOptions)
     return true
   }
+
+  // Charts call ask() from their "Ask about this" button; it always reaches
+  // the latest send (which sees the current busy state and messages).
+  const sendRef = useRef(send)
+  sendRef.current = send
+  const chartApi = useMemo<ChatChartApi>(
+    () => ({
+      ask: (text) => void sendRef.current(text),
+      report: (key, state) => {
+        if (state) chartStates.current.set(key, state)
+        else chartStates.current.delete(key)
+      },
+    }),
+    [],
+  )
 
   // "Ask about this" on hypothesis pages and the home prompt link here with ?q=
   // and router state {autoSend: true}. Send it once, then drop it from the URL
@@ -441,6 +471,7 @@ function ChatConversation() {
   }
 
   return (
+    <ChatChartContext.Provider value={chartApi}>
     <div className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-3xl flex-col px-4">
       <main ref={mainRef} className="flex-1 space-y-6 py-8">
         {messages.length === 0 ? (
@@ -539,5 +570,6 @@ function ChatConversation() {
         </PromptInput>
       </div>
     </div>
+    </ChatChartContext.Provider>
   )
 }
