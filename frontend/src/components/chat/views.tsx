@@ -109,18 +109,21 @@ function MarkCaption({
   label,
   question,
   fromAnswer,
+  focusLabel = 'Largest significant change:',
   onClear,
 }: {
   label: string
   question: string
   /** The mark is the tool's focus, not one the reader clicked. */
   fromAnswer: boolean
+  /** How the tool chose its focus. */
+  focusLabel?: string
   onClear: () => void
 }) {
   const ask = useChatAsk()
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs">
-      <span className="text-muted-foreground">{fromAnswer ? 'Largest significant change:' : 'Selected:'}</span>
+      <span className="text-muted-foreground">{fromAnswer ? focusLabel : 'Selected:'}</span>
       <span className="font-medium">{label}</span>
       <span className="ml-auto flex items-center gap-1.5">
         {ask && (
@@ -479,6 +482,8 @@ function ScrnaGeneView({ view }: { view: ScrnaGeneViewRef }) {
         label={`${scrnaDoseTick(row.dose)} · ${scrnaPhaseLabel(row.phase)} · avg log2FC (KO vs WT) ${fmt(row.avg_log2fc)}`}
         question={`In the RPE1 Experiment 4 single-cell data, ${view.gene} at ${scrnaDoseTick(row.dose)} in ${scrnaPhaseLabel(row.phase)} cells has avg log2FC ${fmt(row.avg_log2fc)} (CDKN1A knockout vs wild type). What could explain this difference, and which hypotheses does it bear on?`}
         fromAnswer={marks.fromAnswer}
+        // The tool picks this one by size alone: these p-values treat cells as replicates.
+        focusLabel="Largest KO-vs-WT difference:"
         onClear={marks.clear}
       />
     ) : data ? (

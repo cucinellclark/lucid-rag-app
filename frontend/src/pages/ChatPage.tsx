@@ -366,17 +366,28 @@ function ChatConversation() {
   // model knows what the reader is looking at (CHART_INTERACTION_PLAN.md, C).
   const chartStates = useRef(new Map<string, ChartState>())
 
+  // The charts of the most recent answer that has any: an answer that is
+  // text only (a reply to "Ask about this") leaves the charts above it as
+  // the ones the reader means by "this".
+  const chartsInView = (): ChartState[] => {
+    for (const m of [...messages].reverse()) {
+      if (m.role !== 'assistant') continue
+      const states = [...chartStates.current.entries()].filter(([key]) => key.startsWith(`${m.id}/`)).map(([, state]) => state)
+      if (states.length) return states.slice(-5)
+    }
+    return []
+  }
+  const withCharts = () => {
+    const charts = chartsInView()
+    return charts.length ? { ...requestOptions, body: { charts } } : requestOptions
+  }
+
   const send = (text: string): boolean => {
     const t = text.trim()
     // One turn at a time: Enter while an answer streams must not start another.
     if (!t || busy) return false
     pinned.current = true // a new question: follow its answer
-    // Only the charts of the latest answer: those are the ones on screen.
-    const lastAnswer = [...messages].reverse().find((m) => m.role === 'assistant')
-    const charts = lastAnswer
-      ? [...chartStates.current.entries()].filter(([key]) => key.startsWith(`${lastAnswer.id}/`)).map(([, state]) => state).slice(-5)
-      : []
-    void sendMessage({ text: t }, charts.length ? { ...requestOptions, body: { charts } } : requestOptions)
+    void sendMessage({ text: t }, withCharts())
     return true
   }
 
@@ -528,7 +539,7 @@ function ChatConversation() {
               type="button"
               onClick={() => {
                 clearError()
-                void regenerate(requestOptions)
+                void regenerate(withCharts())
               }}
               className="flex items-center gap-1 rounded border border-destructive/40 px-2 py-0.5 text-xs hover:bg-destructive/10"
             >

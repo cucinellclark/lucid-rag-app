@@ -23,6 +23,8 @@ export async function downloadPng(container: HTMLElement, filename: string): Pro
   if (!(svg instanceof SVGSVGElement)) return
   const { width, height } = svg.getBoundingClientRect()
   const clone = svg.cloneNode(true) as SVGSVGElement
+  // Drop the hover band and tooltip: they are where the mouse was, not data.
+  clone.querySelectorAll('.recharts-tooltip-cursor, .recharts-active-dot').forEach((el) => el.remove())
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
   clone.setAttribute('width', String(width))
   clone.setAttribute('height', String(height))
