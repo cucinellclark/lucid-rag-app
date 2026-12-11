@@ -11,9 +11,11 @@ import inspect
 import json
 from typing import TYPE_CHECKING, Any
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from openai import AsyncOpenAI
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import (
     ModelRequest,
@@ -504,3 +506,58 @@ def test_chart_state_reaches_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
     seen.clear()
     _chunks(client, _body(("user", "hi")))
     assert seen and "the reader selected" not in (seen[0] or "")
+
+
+def test_one_system_message_reaches_an_openai_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """vLLM's Qwen template rejects a second system message ("System message
+    must be at the beginning"). The chart note must merge into the first one.
+    FunctionModel cannot catch this: it never builds the OpenAI request."""
+    sent: list[list[dict[str, Any]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content)["messages"])
+        chunk = {
+            "id": "x",
+            "object": "chat.completion.chunk",
+            "created": 0,
+            "model": "m",
+            "choices": [
+                {
+                    "index": 0,
+                    "delta": {"role": "assistant", "content": "ok"},
+                    "finish_reason": "stop",
+                }
+            ],
+        }
+        sse = f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n"
+        return httpx.Response(
+            200, text=sse, headers={"content-type": "text/event-stream"}
+        )
+
+    fake = AsyncOpenAI(
+        base_url="http://fake/v1",
+        api_key="x",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    real_provider = chat.OpenAIProvider
+    monkeypatch.setattr(
+        chat, "OpenAIProvider", lambda **_: real_provider(openai_client=fake)
+    )
+    agent = chat._agent_on("Qwen3.6-35B-A3B")
+    monkeypatch.setattr(chat, "get_agent", lambda: agent)
+    app = FastAPI()
+    app.include_router(chat.router)
+
+    body = _body(("user", "a"), ("assistant", "b"), ("user", "why is this high?"))
+    body["charts"] = [
+        {"kind": "gene", "gene": "CDKN1A", "mark": {"dose": "dJ", "week": 9}}
+    ]
+    res = TestClient(app).post("/api/chat", json=body)
+    assert res.status_code == 200
+    roles = [m["role"] for m in sent[0]]
+    assert roles == ["system", "user", "assistant", "user"]
+    system = sent[0][0]["content"]
+    assert "Rules:" in system
+    assert "bulk RNA-seq of CDKN1A; the reader selected dose dJ, week 9" in system

@@ -36,6 +36,7 @@ from pydantic_ai.capabilities import ProcessHistory
 from pydantic_ai.exceptions import ModelAPIError, UsageLimitExceeded
 from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
 from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.profiles.openai import OpenAIModelProfile
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.ui.vercel_ai import VercelAIAdapter, VercelAIEventStream
@@ -178,6 +179,10 @@ def _agent_on(model_name: str) -> Agent[None, str]:
         provider=OpenAIProvider(
             base_url=s.chat_base_url, api_key=s.chat_api_key or "not-needed"
         ),
+        # vLLM's Qwen chat template rejects a second system message ("System
+        # message must be at the beginning"). The chart note the page sends
+        # (chart_instructions) is one, so merge them into the first.
+        profile=OpenAIModelProfile(openai_chat_supports_multiple_system_messages=False),
     )
     return build_agent(model)
 
