@@ -43,6 +43,13 @@ export function shortStudyName(name: string, cellType: string | null): string {
   return short || name
 }
 
+/** Exp 1, Exp 2, Exp 3, Exp 4 · KO, …: by name, numbers compared as numbers. */
+export function inStudyOrder(studies: StudySummary[]): StudySummary[] {
+  return [...studies].sort((a, b) =>
+    shortStudyName(a.name, a.cellType).localeCompare(shortStudyName(b.name, b.cellType), undefined, { numeric: true }),
+  )
+}
+
 function cellTypesOf(studies: StudySummary[]): string[] {
   const seen: string[] = []
   studies.forEach((s) => {
@@ -69,7 +76,7 @@ export function StudyChips({
   const types = cellTypesOf(studies)
   const currentStudy = studies.find((s) => s.id === current) ?? studies[0]
   const activeType = currentStudy.cellType ?? 'Other'
-  const inType = studies.filter((s) => (s.cellType ?? 'Other') === activeType)
+  const inType = inStudyOrder(studies.filter((s) => (s.cellType ?? 'Other') === activeType))
 
   // Left and right arrows move between the experiments of this cell type.
   const onKey = (e: KeyboardEvent, index: number) => {
@@ -87,7 +94,7 @@ export function StudyChips({
       {types.length > 1 && (
         <div className="inline-flex rounded-md border p-0.5 text-xs" role="group" aria-label="Cell type">
           {types.map((type) => {
-            const members = studies.filter((s) => (s.cellType ?? 'Other') === type)
+            const members = inStudyOrder(studies.filter((s) => (s.cellType ?? 'Other') === type))
             const active = type === activeType
             return (
               <button
@@ -200,9 +207,12 @@ export function ViewSwitch({ mode, onChange }: { mode: ChartViewMode; onChange: 
 const UP = '#dc2626'
 const DOWN = '#2563eb'
 
-/** Up is red, down is blue, zero is the neutral surface, in light and dark. */
+/** Up is red, down is blue, zero is the neutral surface, in light and dark.
+ * The ramp is a square root, not a line: most values sit well below the one or
+ * two largest, and on a linear ramp they all look the same pale tint. The
+ * legend swatches use this function too, so it shows the real ramp. */
 function heatColor(value: number, max: number): string {
-  const share = Math.round(Math.min(1, Math.abs(value) / max) * 100)
+  const share = Math.round(Math.sqrt(Math.min(1, Math.abs(value) / max)) * 100)
   return `color-mix(in srgb, ${value >= 0 ? UP : DOWN} ${share}%, var(--muted))`
 }
 
@@ -294,19 +304,21 @@ export function StudyHeatmaps({
 }) {
   const [hover, setHover] = useState<string | null>(null)
   const max = sharedMax(studies)
-  const steps = [-1, -0.66, -0.33, 0, 0.33, 0.66, 1]
+  const steps = [-1, -0.5, -0.2, 0, 0.2, 0.5, 1]
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
-          -{max}
-          <span className="inline-flex">
+          <span className="inline-flex items-end gap-px">
             {steps.map((s) => (
-              <span key={s} className="inline-block h-2.5 w-3" style={{ background: heatColor(s * max, max) }} />
+              <span key={s} className="flex flex-col items-center">
+                <span className="inline-block h-2.5 w-6" style={{ background: heatColor(s * max, max) }} />
+                <span className="text-[10px] tabular-nums">{s > 0 ? '+' : ''}{Number((s * max).toFixed(1))}</span>
+              </span>
             ))}
           </span>
-          +{max} {valueLabel}, one scale for all
+          {valueLabel}, one scale for all
         </span>
         <span className="inline-flex items-center gap-1">
           <span className="inline-block h-[11px] w-[14px] bg-muted-foreground" /> significant
@@ -322,10 +334,8 @@ export function StudyHeatmaps({
       {cellTypesOf(studies).map((type) => (
         <div key={type}>
           <div className="mb-1 text-[11px] font-medium text-muted-foreground">{type}</div>
-          <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
-            {studies
-              .filter((s) => (s.cellType ?? 'Other') === type)
-              .map((s) => (
+          <div className="grid items-start gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
+            {inStudyOrder(studies.filter((s) => (s.cellType ?? 'Other') === type)).map((s) => (
                 <Tile
                   key={s.id}
                   study={s}
