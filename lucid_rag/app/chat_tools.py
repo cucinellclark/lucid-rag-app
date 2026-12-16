@@ -1457,7 +1457,15 @@ RECOVERY_NOTE = (
     "day, and the duplicate d0_hrad control libraries were dropped by a sample-id "
     "bug. A reanalysis is pending, so findings drawn from it are provisional."
 )
+RPE1_EXP1_NOTE = (
+    "RPE1 Experiment 1 uses technical libraries and longitudinal weekly "
+    "collections, but its per-week pydeseq2 contrasts do not model longitudinal "
+    "structure. The week-4 DE peak is mainly control-associated and awaits "
+    "scientist review. DNA is intentionally sparse (d0/dE at W1/W4/W9, W4 R1 "
+    "only); no unified mutation-burden readout is established."
+)
 EXPERIMENT_NOTES = {
+    "rpe1-exp1": RPE1_EXP1_NOTE,
     "rpe1-recovery": RECOVERY_NOTE,
     "recovery-vs-irradiation": RECOVERY_NOTE,
 }

@@ -734,7 +734,9 @@ def test_list_experiments() -> None:
     by_slug = {e.slug: e for e in r.experiments}
     assert "rpe1-exp4-cdkn1a" in by_slug
     assert by_slug["rpe1-recovery"].note == chat_tools.RECOVERY_NOTE
-    assert by_slug["rpe1-exp1"].note is None
+    assert by_slug["rpe1-exp1"].note == chat_tools.RPE1_EXP1_NOTE
+    assert by_slug["rpe1-exp1"].status == "draft"
+    assert by_slug["rpe1-exp1"].has_post
     assert by_slug["rpe1-recovery"].has_post
     rates = {d.code: d for d in r.dose_rates}
     assert (rates["dD"].predicted_mgy_h, rates["dD"].measured_mgy_h) == ("1", "1.47")
@@ -775,6 +777,10 @@ def test_get_experiment_notes_and_errors() -> None:
     rec = asyncio.run(chat_tools.get_experiment("rpe1-recovery"))
     assert isinstance(rec, chat_tools.ExperimentResult)
     assert rec.note and chat_tools.RECOVERY_NOTE in rec.note and "stub" in rec.note
+    exp1 = asyncio.run(chat_tools.get_experiment("rpe1-exp1"))
+    assert isinstance(exp1, chat_tools.ExperimentResult)
+    assert exp1.post and "5,775" in exp1.post
+    assert exp1.note and chat_tools.RPE1_EXP1_NOTE in exp1.note and "draft" in exp1.note
     overview = asyncio.run(chat_tools.get_experiment("rpe1-exp4-cdkn1a"))
     assert isinstance(overview, chat_tools.ExperimentResult)
     assert overview.post is None

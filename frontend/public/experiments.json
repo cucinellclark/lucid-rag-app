@@ -11,10 +11,10 @@
    "slug": "rpe1-exp1",
    "title": "RPE1 Experiment 1",
    "group": "rpe1",
-   "status": "stub",
-   "summary": "Nine weeks of chronic irradiation at doses dA–dE.",
+   "status": "draft",
+   "summary": "Nine weeks of dA–dE RNA-seq with weekly controls; sparse dE/d0 DNA-seq at weeks 1, 4, and 9.",
    "cellLine": "RPE1",
-   "design": "During irradiation, DESeq2 vs weekly controls",
+   "design": "RNA: irradiated vs same-week d0, 2 vs 2 with pydeseq2; DNA: dE/d0 only",
    "doses": [
     "dA",
     "dB",
@@ -22,7 +22,7 @@
     "dD",
     "dE"
    ],
-   "timepoints": "Weeks 1–9",
+   "timepoints": "RNA: Weeks 1–9 plus Day 0; DNA: Weeks 1, 4, and 9",
    "assays": [
     "Bulk RNA-seq",
     "DNA-seq"
@@ -32,7 +32,11 @@
    ],
    "sources": [
     "/nfs/ml_lab/projects/ml_lab/LUCID/Study_9Week_REP1_RNA",
-    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_9Week_RPE1_DNA"
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_9Week_RPE1_DNA",
+    "/nfs/ml_lab/projects/ml_lab/LUCID/RPE1_Campaigns_1-3_Summary",
+    "/nfs/ml_lab/projects/ml_lab/LUCID/RPE1_All_Sigprofiler",
+    "/nfs/ml_lab/projects/ml_lab/LUCID/RPE1_All_CopyNumbers",
+    "/nfs/ml_lab/projects/ml_lab/LUCID/Study_RPE1_Recovery/actual_dose_rates.txt"
    ],
    "tools": [
     {
