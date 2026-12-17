@@ -23,6 +23,11 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # LUCID Globus collection, read without a login. The chat's find_data_files
+    # tool fetches its file index from here; the browser has its own copy of
+    # this address (VITE_GLOBUS_BASE, frontend/src/lib/globus.ts).
+    globus_base_url: str = "https://g-f2ed27.fd635.8443.data.globus.org"
+
     # LLM gateway (OpenAI-compatible) for the highlighting agent.
     llm_base_url: str = "https://your-gateway.example/v1"
     llm_api_key: str = ""

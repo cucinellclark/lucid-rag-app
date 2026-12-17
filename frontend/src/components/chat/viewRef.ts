@@ -66,6 +66,25 @@ export interface SourcesViewRef {
   sources: NumberedSource[]
 }
 
+export interface FileItem {
+  /** Path in the Globus collection; for a plate, its measurement folder. */
+  path: string
+  size: number
+  type: string
+  title?: string | null
+  measured_at?: string | null
+}
+
+export interface FilesViewRef {
+  kind: 'files'
+  /** The first matches (FILES_FOR_CARD in chat_tools.py); `total` counts all. */
+  items: FileItem[]
+  total: number
+  /** The deepest folder holding every match, or "" if they share none. */
+  folder: string
+  indexed_at?: string | null
+}
+
 export type ViewRef =
   | GeneViewRef
   | PathwayViewRef
@@ -75,6 +94,7 @@ export type ViewRef =
   | ExperimentViewRef
   | HypothesisViewRef
   | SourcesViewRef
+  | FilesViewRef
 
 /** The `view` of a tool output, if it has one. */
 export function viewOf(output: unknown): { kind: string } | null {

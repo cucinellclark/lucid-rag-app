@@ -30,7 +30,7 @@ from pydantic_ai import (
 )
 from pydantic_ai.messages import ModelRequest, ToolReturnPart
 
-from lucid_rag.app import expression, mutations, pathway, scrna
+from lucid_rag.app import datafiles, expression, mutations, pathway, scrna
 from lucid_rag.app.config import REPO_ROOT, get_settings
 
 if TYPE_CHECKING:
@@ -1684,6 +1684,336 @@ async def get_experiment(
     )
 
 
+# ---------------------------------------------------------------------------
+# find_data_files
+# ---------------------------------------------------------------------------
+
+FILES_FOR_MODEL = 15
+FILES_FOR_CARD = 50
+# Above this, a browser download is a poor choice.
+LARGE_FILE_BYTES = 5_000_000_000
+# Listing order: what people usually want first.
+FILE_TYPE_ORDER = [
+    "counts",
+    "tpm",
+    "diffexp",
+    "matrix",
+    "variants",
+    "plate",
+    "bam",
+    "raw",
+    "other",
+    "image",
+]
+EXP3_FILES_NOTE = (
+    "Experiment 3 labels doses by predicted dose rate in mGy/h "
+    "(0.001 = dA, 0.01 = dB, 0.1 = dC, 1 = dD, 2 = dE)."
+)
+SCRNA_FILES_NOTE = (
+    "Single-cell samples are labelled 0 and A-E. These are the single-cell "
+    "data's own doses, not the codes dA-dJ."
+)
+
+FileType = Annotated[
+    Literal[
+        "counts",
+        "tpm",
+        "diffexp",
+        "matrix",
+        "variants",
+        "plate",
+        "bam",
+        "raw",
+        "other",
+        "image",
+    ]
+    | None,
+    BeforeValidator(_blank_is_none),
+]
+FileAssay = Annotated[
+    Literal["rnaseq", "dna", "single_cell", "cell_painting"] | None,
+    BeforeValidator(_blank_is_none),
+]
+Genotype = Annotated[Literal["KO", "WT"] | None, BeforeValidator(_blank_is_none)]
+OptionalText = Annotated[str | None, BeforeValidator(_blank_is_none)]
+
+
+class FileEntry(BaseModel):
+    name: str
+    experiment_folder: str
+    type: str
+    size: str | None = None
+    dose: str | None = None
+    week: int | None = None
+    measured: str | None = None
+
+
+class FileViewItem(BaseModel):
+    path: str
+    size: int
+    type: str
+    title: str | None = None
+    measured_at: str | None = None
+
+
+class FilesView(BaseModel):
+    """Paths, not URLs: the page builds each link from the indexed path."""
+
+    kind: Literal["files"] = "files"
+    items: list[FileViewItem]
+    total: int
+    folder: str
+    indexed_at: str | None = None
+
+
+class DataFilesResult(BaseModel):
+    total: int
+    doses: list[str] = []
+    weeks: list[int] = []
+    files: list[FileEntry]
+    not_listed: int = 0
+    available: dict[str, int] | None = None
+    view: FilesView | None = None
+    note: str | None = None
+
+
+STALE_NOTE = (
+    "The file list, made on {date}, is out of date: some files it names have been "
+    "moved or removed and are left out here."
+)
+
+NONE_NOTE = (
+    "The data server's complete file list, made on {date}, has no file matching "
+    "this request."
+)
+GONE_NOTE = (
+    "The files matching this request were on the data server on {date} but have "
+    "since been moved or removed, so there is nothing to link to. Where they went "
+    "is not known."
+)
+
+
+def _bytes(n: int) -> str:
+    x = float(n)
+    for unit in ("B", "KB", "MB", "GB"):
+        if x < 1000:
+            return f"{x:.0f} {unit}" if unit == "B" else f"{x:.1f} {unit}"
+        x /= 1000
+    return f"{x:.1f} TB"
+
+
+def _tally(files: list[datafiles.DataFile]) -> dict[str, int]:
+    """Files per "assay type", for example {"rnaseq counts": 1}."""
+    out: dict[str, int] = {}
+    for f in sorted(files, key=lambda f: FILE_TYPE_ORDER.index(f.type)):
+        key = f"{f.assay} {f.type}" if f.assay else f.type
+        out[key] = out.get(key, 0) + 1
+    return out
+
+
+def _natural(text: str) -> list[tuple[int, int, str]]:
+    return [
+        (0, int(t), "") if t.isdigit() else (1, 0, t.lower())
+        for t in re.split(r"(\d+)", text)
+        if t
+    ]
+
+
+def _file_notes(files: list[datafiles.DataFile]) -> list[str]:
+    out: list[str] = []
+    if any(f.folder.startswith("RPE1_Recovery") and f.type == "diffexp" for f in files):
+        out.append(
+            "In the Recovery differential-expression table: "
+            + STUDY_NOTES["rpe1_recovery1"]
+        )
+    if any(
+        f.folder == "RPE1_Experiment3" and f.type in ("diffexp", "variants")
+        for f in files
+    ):
+        out.append(EXP3_FILES_NOTE)
+    if any(f.folder.startswith("RPE1_Recovery") and f.week is not None for f in files):
+        out.append("For Recovery files, week means the sampling session, S1-S8.")
+    if any(f.assay == "single_cell" and f.dose for f in files):
+        out.append(SCRNA_FILES_NOTE)
+    if any(f.size > LARGE_FILE_BYTES for f in files):
+        out.append("Some files are over 5 GB; a Globus transfer suits those better.")
+    return out
+
+
+async def find_data_files(
+    experiment: OptionalText = None,
+    assay: FileAssay = None,
+    file_type: FileType = None,
+    dose: OptionalText = None,
+    week: OptionalExperiment = None,
+    genotype: Genotype = None,
+    query: OptionalText = None,
+) -> DataFilesResult | ToolError:
+    """Find LUCID data files and show the user links to open or download them.
+
+    Use when the user asks for a file, a download, raw data, or where data is.
+    Not for values inside the data: use the expression, pathway, single-cell
+    and mutation tools for those. Give at least one argument, and omit any the
+    user did not ask about.
+
+    - `experiment`: a slug from list_experiments (rpe1-exp1, rpe1-exp2,
+      rpe1-exp3, rpe1-exp4-cdkn1a, rpe1-recovery, huvec-exp1, fibroblast-exp1,
+      fibroblast-exp2) or an expression dataset id. Omit to search them all.
+    - `assay`: "rnaseq" (bulk), "dna", "single_cell" or "cell_painting". Only
+      when the user names one: BAM and raw files exist for several assays, so
+      a guess hides the rest.
+    - `file_type`: "counts", "tpm" or "diffexp" (one table per experiment, all
+      samples); "matrix" (single-cell matrices, h5ad); "variants" (VCF, MAF,
+      RUFUS output); "bam" (alignments and their indexes); "raw" (sequencing
+      or imaging archives, FASTQ); "plate" (Cell Painting plates, opened in the
+      site's image viewer); "image"; "other".
+    - `dose`: a code such as "dE" or "d0"; for single-cell files "0" or "A"-"E".
+    - `week`: the week number, or the session number (S1-S8) for rpe1-recovery.
+    - `genotype`: "KO" or "WT", for the CDKN1A knockout experiment only.
+    - `query`: words that must all appear in the file's path, such as "R1" or
+      "multiqc". Do not repeat the other arguments here.
+
+    Returns the number of matches, the doses and weeks found in their names, the
+    first 15 (name, type, size, dose, week) and any `note` to pass on. Do not
+    state doses or weeks for the files beyond those returned. The page shows the
+    links itself, so do not list every file or write out a link.
+
+    A `total` of 0 is a final answer: no such file is on the data server. Tell
+    the user, mention what `available` lists instead (assay, type and number of
+    files) or what its `note` says, and do not search again, whether with
+    other arguments or other tools.
+    """
+    if all(
+        x is None for x in (experiment, assay, file_type, dose, week, genotype, query)
+    ):
+        return ToolError(
+            error="Give at least one of experiment, assay, file_type or query.",
+            suggestions=list(datafiles.SLUG_FOLDERS),
+        )
+    try:
+        index = await datafiles.get_index()
+    except datafiles.IndexUnavailableError:
+        return ToolError(error="The data file index is unavailable right now.")
+
+    scope = index.files
+    if experiment is not None:
+        folders = datafiles.resolve_experiment(experiment, index)
+        if folders is None:
+            names = [*datafiles.SLUG_FOLDERS, *index.folders]
+            close = difflib.get_close_matches(experiment, names, n=5, cutoff=0.5)
+            return ToolError(
+                error=f"No data folder for experiment '{experiment}'",
+                suggestions=close or names,
+            )
+        scope = [f for f in scope if f.folder in folders]
+
+    terms = (query or "").lower().split()
+    want = datafiles.normalise_dose(dose) if dose else None
+
+    def fits(f: datafiles.DataFile) -> bool:
+        # An archive whose name does not say which assay it holds stays in.
+        unlabelled = f.assay is None and f.type == "raw"
+        return (
+            (assay is None or f.assay == assay or unlabelled)
+            and (file_type is None or f.type == file_type)
+            and all(t in f.path.lower() for t in terms)
+        )
+
+    def sample(f: datafiles.DataFile) -> list[bool | None]:
+        """For each sample filter: does the name match, or not say (None)?"""
+        checks: list[bool | None] = []
+        if want is not None:
+            # "dA" means the single-cell "A" only when single cell was asked for.
+            single = f.assay == "single_cell"
+            asked = assay == "single_cell" or not (dose or "").lower().startswith("d")
+            target = want[1:] if single and asked else want
+            checks.append(None if f.dose is None else f.dose == target)
+        if week is not None:
+            checks.append(None if f.week is None else f.week == week)
+        if genotype is not None:
+            checks.append(None if f.genotype is None else f.genotype == genotype)
+        return checks
+
+    pool = [f for f in scope if fits(f)]
+    found = [f for f in pool if all(sample(f))]
+    notes: list[str] = []
+    if not found:
+        # Whole-experiment tables and archives carry no dose or week: offer those,
+        # but never a file labelled with a different sample.
+        found = [
+            f
+            for f in pool
+            if f.type != "image" and all(c is not False for c in sample(f))
+        ]
+        if found:
+            notes.append(
+                "No file name matches that exact dose, week or genotype. These files "
+                "do not name one of them and may cover several samples."
+            )
+    found.sort(
+        key=lambda f: (
+            FILE_TYPE_ORDER.index(f.type),
+            f.folder,
+            _natural(f.name),
+            f.path,
+        )
+    )
+    # Check the links that will be shown, so the card has no dead ones.
+    shown = found[:FILES_FOR_CARD]
+    alive = await datafiles.drop_missing(shown)
+    stale = len(alive) < len(shown)
+    found = alive + found[FILES_FOR_CARD:] if alive else []
+    if not found:
+        return DataFilesResult(
+            total=0,
+            files=[],
+            # Counts from a list just shown to be wrong would mislead.
+            available=None if stale else _tally(scope),
+            note=(GONE_NOTE if stale else NONE_NOTE).format(date=index.crawled_at),
+        )
+    if stale:
+        notes.append(STALE_NOTE.format(date=index.crawled_at))
+    notes += _file_notes(found)
+    only_experiment = all(
+        x is None for x in (assay, file_type, dose, week, genotype, query)
+    )
+    return DataFilesResult(
+        total=len(found),
+        doses=sorted({f.dose for f in found if f.dose}),
+        weeks=sorted({f.week for f in found if f.week is not None}),
+        files=[
+            FileEntry(
+                name=f.name,
+                experiment_folder=f.folder,
+                type=f.type,
+                size=None if f.type == "plate" else _bytes(f.size),
+                dose=f.dose,
+                week=f.week,
+                measured=f.measured_at,
+            )
+            for f in found[:FILES_FOR_MODEL]
+        ],
+        not_listed=max(0, len(found) - FILES_FOR_MODEL),
+        available=_tally(scope) if only_experiment else None,
+        view=FilesView(
+            items=[
+                FileViewItem(
+                    path=f.path,
+                    size=f.size,
+                    type=f.type,
+                    title=f.title,
+                    measured_at=f.measured_at,
+                )
+                for f in found[:FILES_FOR_CARD]
+            ],
+            total=len(found),
+            folder=datafiles.common_folder(found),
+            indexed_at=index.crawled_at,
+        ),
+        note=" ".join(notes) or None,
+    )
+
+
 # The tools registered with the chat agent, in the order the model sees them.
 TOOLS: list[Callable[..., Awaitable[BaseModel]]] = [
     search_literature,
@@ -1696,4 +2026,5 @@ TOOLS: list[Callable[..., Awaitable[BaseModel]]] = [
     get_hypothesis,
     list_experiments,
     get_experiment,
+    find_data_files,
 ]

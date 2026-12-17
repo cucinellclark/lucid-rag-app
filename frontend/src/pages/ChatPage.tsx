@@ -225,6 +225,8 @@ function toolLabel(name: string, input: unknown, done: boolean): string {
       return done ? 'Listed the experiments' : 'Listing the experiments'
     case 'get_experiment':
       return `${done ? 'Read' : 'Reading'} the ${str(input, 'slug') || 'experiment'} write-up`
+    case 'find_data_files':
+      return done ? 'Searched the data files' : 'Searching the data files'
     case 'get_hypothesis':
       return `${ing} hypothesis ${str(input, 'id')}`.trim()
     default:

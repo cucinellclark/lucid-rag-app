@@ -103,6 +103,9 @@ answer rather than restating tables.
 proposal hypotheses with a capital H (H1d), mechanistic hypotheses in lower case \
 (h1d), open problems as P1-P10, aims as Aim 1-3. H1d and h1d are different \
 hypotheses.
+10. When the user wants a data file, a download or a link to data, use \
+find_data_files. The page shows the links in a card beside your answer: say what is \
+there and refer to the card. Never write a URL or file path to data yourself.
 """
 
 # A tool slower than this fails and the model is told to retry or move on.

@@ -130,6 +130,12 @@ export function fileUrl(path: string): string {
   return `${GLOBUS_BASE}/${encodePath(path)}`
 }
 
+/** The same file, saved instead of opened: `?download` makes Globus send it as
+ * an attachment. A link's `download` attribute is ignored across sites. */
+export function downloadUrl(path: string): string {
+  return `${fileUrl(path)}?download`
+}
+
 function listingUrl(path: string): string {
   const rel = encodePath(path)
   return `${GLOBUS_BASE}/${INDEX}/tree/${rel ? rel + '/' : ''}_listing.json`

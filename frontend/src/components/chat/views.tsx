@@ -29,6 +29,7 @@ import { ScrnaGeneChart, ScrnaPathwayDoseChart } from '@/components/ScrnaCharts'
 import ScrnaGeneTable from '@/components/ScrnaGeneTable'
 import ScrnaPathwayTable from '@/components/ScrnaPathwayTable'
 import { useChatAsk, useReportChart } from '@/components/chat/chartContext'
+import { FilesView } from '@/components/chat/FilesView'
 import { StudyChips, StudyHeatmaps, ViewSwitch, useChartView, type StudySummary } from '@/components/chat/StudyViews'
 import { downloadCsv, downloadPng, fileStem } from '@/lib/chartExport'
 import { sameMark, type ChartMark } from '@/lib/chartMarks'
@@ -82,6 +83,8 @@ export function ChatView({ view }: { view: { kind: string } }) {
       return <HypothesisView view={v} />
     case 'sources':
       return <SourcesView view={v} />
+    case 'files':
+      return <FilesView view={v} />
     default:
       console.warn('chat: no view for kind', view.kind)
       return null
