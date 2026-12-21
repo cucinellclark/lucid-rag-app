@@ -5,7 +5,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Spinner } from '@/components/ui/spinner'
 import FilesHeader from '@/components/files/FilesHeader'
 import { cn } from '@/lib/utils'
-import { baseName, fetchHead, fileUrl, formatBytes, formatDate, parentPath } from '@/lib/globus'
+import {
+  baseName,
+  fetchHead,
+  fetchListing,
+  fileUrl,
+  formatBytes,
+  formatDate,
+  joinPath,
+  parentPath,
+  type Listing,
+} from '@/lib/globus'
 import {
   ASSAY_LABELS,
   experimentTitle,
@@ -90,8 +100,28 @@ function PlateGallery({ catalog, experiment }: { catalog: Catalog; experiment: C
 // ---------- file-based assays ----------
 
 function AssayPanel({ id, assay }: { id: string; assay: AssayEntry }) {
-  const files = [...(assay.files ?? [])].sort((a, b) => a.path.localeCompare(b.path))
-  const subdirs = [...(assay.subdirs ?? [])].sort((a, b) => a.path.localeCompare(b.path))
+  // Contents come from the folder's own listing in the index. The catalog gives only
+  // the totals here: it doesn't list files for every assay.
+  const [listing, setListing] = useState<Listing | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    setListing(null)
+    setError(null)
+    fetchListing(assay.path)
+      .then((l) => live && setListing(l))
+      .catch((e: Error) => live && setError(e.message))
+    return () => {
+      live = false
+    }
+  }, [assay.path])
+
+  const files = (listing?.files ?? [])
+    .map((f) => ({ path: joinPath(assay.path, f.name), size: f.size }))
+    .sort((a, b) => a.path.localeCompare(b.path))
+  const subdirs = (listing?.dirs ?? [])
+    .map((d) => ({ path: joinPath(assay.path, d.name), file_count: d.file_count, total_bytes: d.total_bytes }))
+    .sort((a, b) => a.path.localeCompare(b.path))
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
@@ -116,6 +146,8 @@ function AssayPanel({ id, assay }: { id: string; assay: AssayEntry }) {
           Raw sequencing archives. Download them with a Globus transfer, not the browser.
         </p>
       )}
+      {!listing && !error && <Spinner />}
+      {error && <p className="text-sm text-destructive">Could not load the folder listing: {error}</p>}
       {(files.length > 0 || subdirs.length > 0) && (
         <ul className="divide-y rounded-lg border">
           {files.map((f) => (
